@@ -10,7 +10,7 @@ import type { Run } from '../runs.ts';
 import { run as sh } from '../sh.ts';
 import { runsUsage } from '../usage.ts';
 import { refreshUsage, runAgy } from './agy.ts';
-import { runClaude } from './claude.ts';
+import { refreshClaudeLimits, runClaude } from './claude.ts';
 import { refreshCodexLimits, runCodex } from './codex.ts';
 import { blockedUntil, fullWindowReset, recordLimits } from './limits.ts';
 
@@ -53,11 +53,11 @@ export const homes = {
 };
 
 /**
- * Keeps the usage page current between runs, and while an account is blocked (its runs then report nothing):
- * Codex and agy answer a usage query without a model call. Claude has no such query, so its runs report it.
+ * Keeps the usage page current between runs, and while an account is blocked (its runs then report nothing): each
+ * runtime's account answers a usage query without a model call.
  */
 export function startLimitRefresh(): void {
-  const once = () => void Promise.all([refreshCodexLimits(), refreshUsage(env.paths.work)]);
+  const once = () => void Promise.all([refreshClaudeLimits(), refreshCodexLimits(), refreshUsage(env.paths.work)]);
   once();
   setInterval(once, 10 * 60_000).unref();
 }

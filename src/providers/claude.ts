@@ -1,13 +1,14 @@
 import { mkdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { asset } from '../assets.ts';
+import { log } from '../sh.ts';
 import { SECRETS } from '../config.ts';
 import { TOOLS_TOKEN_ENV } from '../databases.ts';
 import { getSecret } from '../db.ts';
 import { env } from '../env.ts';
 import type { ProviderRequest, ProviderResult } from './index.ts';
 import { authMethod } from './index.ts';
-import { claudeLimits, recordLimits } from './limits.ts';
+import { claudeLimits, claudeUsage, recordLimits } from './limits.ts';
 import { jsonLines, spawnStream } from './process.ts';
 
 // Shell commands for moving around (`cd x && ls`): one command outside the list denies the whole compound line.
@@ -22,6 +23,26 @@ const READ_ONLY_HINT =
 const NO_READ = () => ['/proc', env.paths.auth, env.paths.db, env.backupsDir].map((dir) => `Read(/${dir}/**)`);
 // The container is the sandbox for write mode: the agent needs a shell to build and test.
 const WRITE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash', 'Skill', 'Task', 'Agent'];
+
+/**
+ * Reads the account's usage windows from Anthropic's usage endpoint, as `/usage` does: no model call, so the usage page
+ * stays current between runs. The platform's own request, with the stored account token. Never throws.
+ */
+export async function refreshClaudeLimits(): Promise<void> {
+  const token = authMethod('claude') === 'account' ? getSecret(SECRETS.claudeOauthToken) : undefined;
+  if (!token) return;
+  try {
+    const res = await fetch('https://api.anthropic.com/api/oauth/usage', {
+      headers: { Authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20' },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const usage = claudeUsage((await res.json()) as Record<string, unknown>);
+    if (usage.windows.length) recordLimits('claude', usage);
+  } catch (err) {
+    log('claude: reading the account usage failed:', (err as Error).message);
+  }
+}
 
 function credentials(): NodeJS.ProcessEnv {
   return authMethod('claude') === 'api-key'

@@ -34,17 +34,17 @@ function windowLabel(t: T, name: string): string {
 
 function Meter({ w }: { w: Window }) {
   const t = useT();
-  const pct = Math.min(w.usedPercent, 100);
-  const tone = w.usedPercent >= 90 ? 'bad' : w.usedPercent >= 70 ? 'warn' : 'ok';
-  // The window already reset after the last run reported it: its usage is from before, until the next run reports again.
+  // The window reset after its usage was last read: that usage is from before, so it is not shown until the next read.
   const stale = Boolean(w.resetsAt && Date.parse(w.resetsAt) <= Date.now());
+  const pct = stale ? 0 : Math.min(w.usedPercent, 100);
+  const tone = pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : 'ok';
   const name = windowLabel(t, w.name);
   return (
     <div className={`limit${stale ? ' stale' : ''}`}>
       <div className="limit-head">
         <span>{name}</span>
         <span className="muted">
-          <b>{w.usedPercent}%</b> {t('used')}
+          {stale ? <b>—</b> : <><b>{w.usedPercent}%</b> {t('used')}</>}
           {w.resetsAt && (
             <>
               {', '}

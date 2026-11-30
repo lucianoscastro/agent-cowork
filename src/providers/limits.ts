@@ -28,6 +28,24 @@ export function claudeLimits(events: Record<string, unknown>[]): Omit<ProviderLi
   return { windows, limitedUntil: info.status === 'rejected' ? iso(info.resetsAt) : null };
 }
 
+type ClaudeWindow = { utilization?: number | null; resets_at?: string | null } | null;
+
+/**
+ * The account's windows as Anthropic's usage endpoint reports them (what `/usage` shows in Claude Code), in percent: the
+ * 5-hour and 7-day ones, and the per-model 7-day ones a plan has. No `limitedUntil`: the pause a failed run records must
+ * survive this refresh. Exported for tests.
+ */
+export function claudeUsage(data: Record<string, ClaudeWindow | unknown>): Pick<ProviderLimits, 'windows'> {
+  const names: Record<string, string> = { five_hour: '5 hours', seven_day: '7 days', seven_day_opus: 'Opus: 7 days', seven_day_sonnet: 'Sonnet: 7 days' };
+  const windows = Object.entries(names).flatMap(([key, name]) => {
+    const w = data[key] as ClaudeWindow | undefined;
+    if (!w || typeof w.utilization !== 'number') return [];
+    const reset = Date.parse(w.resets_at ?? '');
+    return [{ name, usedPercent: Math.round(w.utilization), resetsAt: Number.isNaN(reset) ? null : new Date(reset).toISOString() }];
+  });
+  return { windows };
+}
+
 type CodexWindow = { used_percent?: number; window_minutes?: number; resets_at?: number } | null;
 type CodexRateLimits = { primary?: CodexWindow; secondary?: CodexWindow; plan_type?: string; rate_limit_reached_type?: string | null };
 
@@ -67,7 +85,8 @@ export function agyLimits(data: AgyUsage): Pick<ProviderLimits, 'windows'> {
     (g.buckets ?? []).map((b) => ({
       name: `${g.name}: ${names[b.window ?? ''] ?? b.window}`,
       usedPercent: Math.round((1 - (b.remaining_fraction ?? 1)) * 100),
-      resetsAt: b.reset_time ?? null,
+      // A bucket never used reports its reset at the epoch's start.
+      resetsAt: b.reset_time && Date.parse(b.reset_time) > 0 ? b.reset_time : null,
     })),
   );
   return { windows };

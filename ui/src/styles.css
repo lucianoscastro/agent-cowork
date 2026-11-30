@@ -351,7 +351,7 @@ a.agent-card:hover { text-decoration: none; border-color: var(--accent); }
 .login-prefs .lang-picker button.active, .login-prefs .lang-picker button:hover, .login-prefs .theme-toggle:hover { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
 .login-prefs .flag { box-shadow: 0 0 0 1px var(--line); }
 
-/* A limit window that already reset: its numbers are from before, until the next run reports. */
+/* A limit window that already reset: its usage is from before, so only its reset time shows until the next read. */
 .limit.stale .meter { opacity: 0.4; }
 
 /* Phones: ☰ opens the groups, language, theme and log out under the global nav. Targets are 44px tall. */

@@ -17,7 +17,7 @@ import { deleteSecret, getSecret, getSetting, inboxItems, Items, itemsByStatus, 
 import { adfToText, cardJql, commentDoc, flowStatus, currentDocs, hasAnswer, markdownName, missing, toAdf, BOT_MARK, replaceAttachments, SPEC_DOC, takeCard, addWorklog } from '../src/integrations/jira.ts';
 import { strictSchema } from '../src/providers/codex.ts';
 import { mainResult } from '../src/providers/claude.ts';
-import { agyLimits, claudeLimits, codexLimits, lastCodexWindows } from '../src/providers/limits.ts';
+import { agyLimits, claudeLimits, claudeUsage, codexLimits, lastCodexWindows } from '../src/providers/limits.ts';
 import { fallbackOrder, guardReadOnly, limitPause, toolsStatus } from '../src/providers/index.ts';
 import { jwtClaims } from '../src/providers/account.ts';
 import { lastWords, parseLoginOutput, submitLoginCode, withProfileScope } from '../src/providers/login.ts';
@@ -774,6 +774,20 @@ test('account limits: Claude rate limit events and Codex session rate limits', (
   const agy = agyLimits({ groups: [{ name: 'Gemini Models', buckets: [{ window: '5h', remaining_fraction: 0.25, reset_time: '2026-11-12T17:05:46Z' }, { window: 'weekly', remaining_fraction: 1 }] }] });
   assert.deepEqual(agy.windows.map((w) => [w.name, w.usedPercent]), [['Gemini Models: 5 hours', 75], ['Gemini Models: 7 days', 0]]);
   assert.equal('limitedUntil' in agy, false); // never lifts or sets a pause
+  // A bucket never used reports its reset at the epoch's start: no reset, not 12/31/1969.
+  assert.equal(agyLimits({ groups: [{ name: 'Claude and GPT models', buckets: [{ window: '5h', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' }] }] }).windows[0].resetsAt, null);
+  // Anthropic's usage endpoint (what /usage shows): percents, ISO resets, null windows left out.
+  const usage = claudeUsage({
+    five_hour: { utilization: 31.0, resets_at: '2026-11-30T19:29:59.779019+00:00', limit_dollars: null },
+    seven_day: { utilization: 4.0, resets_at: '2026-12-07T12:59:59.779068+00:00' },
+    seven_day_opus: null,
+    extra_usage: { utilization: 100 },
+  });
+  assert.deepEqual(usage.windows, [
+    { name: '5 hours', usedPercent: 31, resetsAt: '2026-11-30T19:29:59.779Z' },
+    { name: '7 days', usedPercent: 4, resetsAt: '2026-12-07T12:59:59.779Z' },
+  ]);
+  assert.equal('limitedUntil' in usage, false);
 });
 
 test('actionsLinks finds run and job links once', async () => {
