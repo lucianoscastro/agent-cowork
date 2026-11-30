@@ -25,7 +25,9 @@ export function startBackups(): void {
       // Replace today's copy whole: cp refuses to overwrite a link (codex/skills) left by an earlier start the same day.
       const authCopy = join(env.backupsDir, `auth-${day}`);
       await rm(authCopy, { recursive: true, force: true });
-      await cp(env.paths.auth, authCopy, { recursive: true, verbatimSymlinks: true });
+      // A runtime that runs meanwhile (the usage refresh at start) creates and removes its SQLite journals as it goes:
+      // copied, one could vanish mid-copy and fail the whole backup. Their database files are copied.
+      await cp(env.paths.auth, authCopy, { recursive: true, verbatimSymlinks: true, filter: (src) => !/-(wal|shm|journal)$/.test(src) });
       if (existsSync(env.paths.brain)) {
         const brainCopy = join(env.backupsDir, `brain-${day}`);
         await rm(brainCopy, { recursive: true, force: true });
