@@ -145,7 +145,11 @@ export function defaultModel(id: ProviderId): string {
  * The providers a call may use, in order: the chosen one, then the others in the fixed order Claude, Codex,
  * agy, those to avoid last. Only the chosen one when fallback is off in General. Exported for tests.
  */
-export function fallbackOrder(id: ProviderId, avoid: ProviderId[] = [], on = read('general').fallback): ProviderId[] {
+let fallbackOff = false;
+/** Turns fallback off in this process, whatever General says: the golden set compares one provider at a time. */
+export const noFallback = () => void (fallbackOff = true);
+
+export function fallbackOrder(id: ProviderId, avoid: ProviderId[] = [], on = read('general').fallback && !fallbackOff): ProviderId[] {
   if (!on) return [id];
   const rest = PROVIDERS.filter((p) => p !== id);
   return [id, ...rest.filter((p) => !avoid.includes(p)), ...rest.filter((p) => avoid.includes(p))];

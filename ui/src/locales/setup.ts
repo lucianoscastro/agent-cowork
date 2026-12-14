@@ -184,6 +184,7 @@ const translations = {
       'Os agentes e os comandos dos repositórios acessam a rede só pela plataforma, e só estes hosts. Um por linha: um host (api.example.com), os subdomínios dele (*.example.com) ou * para qualquer host. Os hosts dos ambientes de teste dos projetos também são permitidos.',
     'Allowed hosts': 'Hosts permitidos',
     'Refused lately': 'Recusados recentemente',
+    'Reached lately': 'Acessados recentemente',
     '{n} times': '{n} vezes',
     'Verify commands by stack': 'Comandos de verificação por stack',
     'What the platform runs, from the repository root, before a PR is opened or a Dependabot PR is merged. Each repository under Projects names its stack and may replace these with its own commands. Mirror your CI.':
@@ -414,6 +415,7 @@ const translations = {
       'Los agentes y los comandos de los repositorios acceden a la red solo a través de la plataforma, y solo a estos hosts. Uno por línea: un host (api.example.com), sus subdominios (*.example.com) o * para cualquier host. Los hosts de los entornos de prueba de los proyectos también están permitidos.',
     'Allowed hosts': 'Hosts permitidos',
     'Refused lately': 'Rechazados recientemente',
+    'Reached lately': 'Accedidos recientemente',
     '{n} times': '{n} veces',
     "When a provider is paused or hits its usage limit, the call moves on to the next one (Claude Code, Codex, agy) with that provider's default model; a run fails only when all three are limited. Browser steps stay on Claude Code.":
       'Cuando un proveedor está en pausa o alcanza su límite de uso, la llamada pasa al siguiente (Claude Code, Codex, agy) con el modelo predeterminado de ese proveedor; una ejecución solo falla cuando los tres están limitados. Los pasos con navegador se quedan en Claude Code.',

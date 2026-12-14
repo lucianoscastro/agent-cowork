@@ -25,18 +25,27 @@ function allowedNow(): string[] {
   return [...read('general').allowedHosts, ...environments.flatMap((url) => URL.parse(url)?.hostname ?? [])];
 }
 
-const blocked = new Map<string, { count: number; at: string }>();
+type Seen = Map<string, { count: number; at: string }>;
+const blocked: Seen = new Map();
+const reached: Seen = new Map();
 
+/** Counts a host in `seen` (the 200 latest), and says whether it is new there. */
+function note(seen: Seen, host: string): boolean {
+  const s = seen.get(host) ?? { count: 0, at: '' };
+  seen.delete(host);
+  seen.set(host, { count: s.count + 1, at: new Date().toISOString() });
+  if (seen.size > 200) seen.delete(seen.keys().next().value!);
+  return s.count === 0;
+}
+
+const latest = (seen: Seen) => [...seen].map(([host, s]) => ({ host, ...s })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
 /** Hosts refused lately, newest first, for the admin to allow what agents need. */
-export const recentlyBlocked = () =>
-  [...blocked].map(([host, b]) => ({ host, ...b })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
+export const recentlyBlocked = () => latest(blocked);
+/** Hosts agents reached lately, newest first: what the list is used for, and what it could leave out. */
+export const recentlyReached = () => latest(reached);
 
 function refuse(host: string): void {
-  const b = blocked.get(host) ?? { count: 0, at: '' };
-  blocked.delete(host);
-  blocked.set(host, { count: b.count + 1, at: new Date().toISOString() });
-  if (blocked.size > 200) blocked.delete(blocked.keys().next().value!);
-  if (b.count === 0) log(`network: blocked ${host}: not in General → Allowed hosts`);
+  if (note(blocked, host)) log(`network: blocked ${host}: not in General → Allowed hosts`);
 }
 
 /** Link-local addresses, a cloud's metadata service among them (it hands out the machine's credentials): never reached. */
@@ -74,6 +83,7 @@ export function startEgress(allowed: () => string[] = allowedNow): Promise<Serve
       refuse(url.hostname);
       return void res.writeHead(403, { 'content-type': 'text/plain' }).end(`agentCowork: ${url.hostname} is not an allowed host (General → Allowed hosts)`);
     }
+    note(reached, url.hostname);
     const headers = { ...req.headers };
     delete headers['proxy-authorization'];
     delete headers['proxy-connection'];
@@ -98,6 +108,7 @@ export function startEgress(allowed: () => string[] = allowedNow): Promise<Serve
       refuse(target[1]);
       return void client.end(`HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\n\r\nagentCowork: ${target[1]} is not an allowed host (General → Allowed hosts)`);
     }
+    note(reached, target[1]);
     let upstream: Socket | undefined;
     client.on('close', () => upstream?.destroy());
     address(target[1]).then(

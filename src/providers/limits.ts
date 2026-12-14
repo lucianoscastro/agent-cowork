@@ -32,10 +32,11 @@ type ClaudeWindow = { utilization?: number | null; resets_at?: string | null } |
 
 /**
  * The account's windows as Anthropic's usage endpoint reports them (what `/usage` shows in Claude Code), in percent: the
- * 5-hour and 7-day ones, and the per-model 7-day ones a plan has. No `limitedUntil`: the pause a failed run records must
- * survive this refresh. Exported for tests.
+ * 5-hour and 7-day ones, and the per-model 7-day ones a plan has. `limitedUntil` only when the account cannot run: its
+ * 5-hour or 7-day window is full and no extra usage is left; then until the latest of their resets. Never null: a pause
+ * a failed run records must survive this refresh. Exported for tests.
  */
-export function claudeUsage(data: Record<string, ClaudeWindow | unknown>): Pick<ProviderLimits, 'windows'> {
+export function claudeUsage(data: Record<string, ClaudeWindow | unknown>): Pick<ProviderLimits, 'windows'> & { limitedUntil?: string } {
   const names: Record<string, string> = { five_hour: '5 hours', seven_day: '7 days', seven_day_opus: 'Opus: 7 days', seven_day_sonnet: 'Sonnet: 7 days' };
   const windows = Object.entries(names).flatMap(([key, name]) => {
     const w = data[key] as ClaudeWindow | undefined;
@@ -43,7 +44,10 @@ export function claudeUsage(data: Record<string, ClaudeWindow | unknown>): Pick<
     const reset = Date.parse(w.resets_at ?? '');
     return [{ name, usedPercent: Math.round(w.utilization), resetsAt: Number.isNaN(reset) ? null : new Date(reset).toISOString() }];
   });
-  return { windows };
+  const extra = data.extra_usage as { is_enabled?: boolean; utilization?: number | null; spend_limit_reached?: boolean } | null | undefined;
+  const extraLeft = Boolean(extra?.is_enabled && !extra.spend_limit_reached && (extra.utilization ?? 0) < 100);
+  const full = windows.filter((w) => ['5 hours', '7 days'].includes(w.name) && w.usedPercent >= 100 && w.resetsAt).map((w) => w.resetsAt!);
+  return full.length && !extraLeft ? { windows, limitedUntil: full.sort().at(-1) } : { windows };
 }
 
 type CodexWindow = { used_percent?: number; window_minutes?: number; resets_at?: number } | null;

@@ -2,7 +2,11 @@
  * The golden set: closed cards whose pull requests were merged, built again in dry run on the models given, to compare
  * models and prompts on work whose outcome is known. Inside the container:
  *
- *   agentcowork-entrypoint node src/golden.ts KEY-1 KEY-2 [--model <lead model>] [--plan-model <model>]
+ *   agentcowork-entrypoint node src/golden.ts KEY-1 KEY-2 [--model <lead model>] [--plan-model <model>] [--settings <json>]
+ *
+ * `--settings` is any part of the Developer's settings, e.g. its reviewers on another provider. Calls never fall back to
+ * another provider: one that switched would mix the comparison (a provider out of quota fails its card instead). Run
+ * it with OVERRIDES_DIR naming a folder of other prompts (prompts/…, AGENTS.md) to compare them with the shipped ones.
  *
  * (through the entrypoint, so it runs as the platform does: as node, its agents as their own user; `docker exec` alone
  * runs as root, whose git refuses the platform's repositories).
@@ -21,7 +25,7 @@ import { startEgress } from './egress.ts';
 import { assertBootstrap, env } from './env.ts';
 import { applyGithubEnv, ghJson } from './integrations/github.ts';
 import { prepareIsolation } from './isolation.ts';
-import { prepareRuntimeHomes } from './providers/index.ts';
+import { noFallback, prepareRuntimeHomes } from './providers/index.ts';
 import { getRun, type Run, withRun } from './runs.ts';
 import { run as sh } from './sh.ts';
 import { runsUsage } from './usage.ts';
@@ -37,8 +41,9 @@ if (process.getuid?.() === 0) {
 }
 const model = option('--model');
 const planModel = option('--plan-model');
+const extra = JSON.parse(option('--settings') ?? '{}') as Record<string, unknown>;
 if (!args.length) {
-  console.error('Usage: node src/golden.ts KEY... [--model <lead model>] [--plan-model <model>]');
+  console.error('Usage: node src/golden.ts KEY... [--model <lead model>] [--plan-model <model>] [--settings <json>]');
   process.exit(2);
 }
 
@@ -48,9 +53,10 @@ openDb(env.paths.db, env.secretKey);
 prepareRuntimeHomes();
 applyGithubEnv();
 await startEgress();
+noFallback();
 
 const cfg = read('agents.developer');
-const settings = { ...(model ? { lead: { ...cfg.lead, model } } : {}), ...(planModel !== undefined ? { planModel } : {}) };
+const settings = { ...extra, ...(model ? { lead: { ...cfg.lead, model } } : {}), ...(planModel !== undefined ? { planModel } : {}) };
 const items = new Items('developer', false);
 const rows: string[] = [];
 

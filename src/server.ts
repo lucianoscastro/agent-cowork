@@ -10,7 +10,7 @@ import { brainDir, brainSlug, deleteNote, listNotes, looksSecret, putNote, valid
 import { safeEqual, signSession, verifySession } from './crypto.ts';
 import { databaseUrl, probeDatabase } from './databases.ts';
 import { audit, auditLog, deleteSecret, getSecret, inboxItems, Items, itemsByStatus, secretNames, setSecret } from './db.ts';
-import { firewall, recentlyBlocked } from './egress.ts';
+import { firewall, recentlyBlocked, recentlyReached } from './egress.ts';
 import { env } from './env.ts';
 import { applyGithubEnv, testGithub } from './integrations/github.ts';
 import { isolationOff } from './isolation.ts';
@@ -179,7 +179,7 @@ route('GET', '/api/settings', () => ({
   agents: Object.fromEntries(AGENTS.map((a) => [a, agentStatus(a)])),
   assets: assetsInfo(),
   // How agents are kept apart from the platform: their own user, the firewall, and the hosts the proxy refused lately.
-  isolation: { userOff: isolationOff ?? null, firewallOff: firewall().reason ?? null, blocked: recentlyBlocked() },
+  isolation: { userOff: isolationOff ?? null, firewallOff: firewall().reason ?? null, blocked: recentlyBlocked(), reached: recentlyReached() },
 }));
 
 route('PUT', '/api/settings/:section', async ({ body, user }, [section]) => {

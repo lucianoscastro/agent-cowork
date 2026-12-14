@@ -8,7 +8,7 @@ import { getSecret } from '../db.ts';
 import { env } from '../env.ts';
 import type { ProviderRequest, ProviderResult } from './index.ts';
 import { authMethod } from './index.ts';
-import { claudeLimits, claudeUsage, recordLimits } from './limits.ts';
+import { blockedUntil, claudeLimits, claudeUsage, recordLimits } from './limits.ts';
 import { jsonLines, spawnStream } from './process.ts';
 
 // Shell commands for moving around (`cd x && ls`): one command outside the list denies the whole compound line.
@@ -38,6 +38,8 @@ export async function refreshClaudeLimits(): Promise<void> {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const usage = claudeUsage((await res.json()) as Record<string, unknown>);
+    // A pause already later (a failed run's) stays: the refresh only ever starts one or moves it later.
+    if (usage.limitedUntil && Date.parse(usage.limitedUntil) <= (blockedUntil('claude') ?? 0)) delete usage.limitedUntil;
     if (usage.windows.length) recordLimits('claude', usage);
   } catch (err) {
     log('claude: reading the account usage failed:', (err as Error).message);

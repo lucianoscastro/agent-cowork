@@ -93,8 +93,9 @@ const LANGUAGE_CODES = Object.keys(LANGUAGES) as Language[];
 export const outputLanguage = (): string => LANGUAGES[read('general').language] ?? LANGUAGES['en-US'];
 
 /**
- * Hosts agents reach by default through the network proxy (egress.ts): the runtimes' APIs and logins, GitHub downloads,
- * and the package registries of the stacks the image ships.
+ * Hosts agents reach by default through the network proxy (egress.ts): the runtimes' APIs and logins (agy's Google hosts
+ * one by one: `*.googleapis.com` would take in storage uploads), GitHub downloads but not github.com itself (a push to
+ * someone's repository carries code out), and the package registries of the stacks the image ships.
  */
 export const DEFAULT_HOSTS = [
   'api.anthropic.com',
@@ -104,8 +105,12 @@ export const DEFAULT_HOSTS = [
   'chatgpt.com',
   'auth.openai.com',
   'api.openai.com',
-  '*.googleapis.com',
-  'github.com',
+  'www.googleapis.com',
+  'oauth2.googleapis.com',
+  'cloudcode-pa.googleapis.com',
+  'daily-cloudcode-pa.googleapis.com',
+  'aicode.googleapis.com',
+  'generativelanguage.googleapis.com',
   'codeload.github.com',
   '*.githubusercontent.com',
   'registry.npmjs.org',

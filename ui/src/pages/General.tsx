@@ -1,8 +1,26 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n';
-import { NOTIFY_EVENTS, saveSection, type Sections, type SettingsResponse, type Stack, STACK_NAMES } from '../api';
+import { type HostCount, NOTIFY_EVENTS, saveSection, type Sections, type SettingsResponse, type Stack, STACK_NAMES } from '../api';
 import { SecretInput, TestButton } from './Integrations';
 import { Badge, Button, Card, Field, Lines, Loading, Message, Num, PageHeader, Select, Text, Time, Toggle, useAction, useFetch, useUnsaved } from '../ui';
+
+/** Hosts the network proxy refused or let through since the platform started, newest first. */
+function HostList({ title, hosts }: { title: string; hosts: HostCount[] }) {
+  const t = useT();
+  if (!hosts.length) return null;
+  return (
+    <>
+      <h3>{t(title)}</h3>
+      <ul>
+        {hosts.map((h) => (
+          <li key={h.host}>
+            <code>{h.host}</code> · {t('{n} times', { n: h.count })} · <Time iso={h.at} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 export function General() {
   const t = useT();
@@ -76,18 +94,8 @@ export function General() {
         <Field label="Allowed hosts">
           <Lines value={general.allowedHosts} onChange={(allowedHosts) => setGeneral({ ...general, allowedHosts })} rows={10} />
         </Field>
-        {data.isolation.blocked.length > 0 && (
-          <>
-            <h3>{t('Refused lately')}</h3>
-            <ul>
-              {data.isolation.blocked.map((b) => (
-                <li key={b.host}>
-                  <code>{b.host}</code> · {t('{n} times', { n: b.count })} · <Time iso={b.at} />
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        <HostList title="Refused lately" hosts={data.isolation.blocked} />
+        <HostList title="Reached lately" hosts={data.isolation.reached} />
         <div className="row">
           <Button
             variant="primary"

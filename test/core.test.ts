@@ -788,6 +788,12 @@ test('account limits: Claude rate limit events and Codex session rate limits', (
     { name: '7 days', usedPercent: 4, resetsAt: '2026-12-07T12:59:59.779Z' },
   ]);
   assert.equal('limitedUntil' in usage, false);
+  // A full window pauses the account until its reset, unless extra usage is left to go on.
+  const full = (extra: unknown) => claudeUsage({ five_hour: { utilization: 100, resets_at: '2026-12-14T19:30:00Z' }, seven_day: { utilization: 40, resets_at: '2026-12-21T13:00:00Z' }, extra_usage: extra });
+  assert.equal(full({ is_enabled: true, utilization: 100, spend_limit_reached: false }).limitedUntil, '2026-12-14T19:30:00.000Z');
+  assert.equal(full(null).limitedUntil, '2026-12-14T19:30:00.000Z');
+  assert.equal(full({ is_enabled: true, utilization: 35 }).limitedUntil, undefined, 'extra usage left: Claude Code goes on');
+  assert.equal(claudeUsage({ seven_day_opus: { utilization: 100, resets_at: '2026-12-21T13:00:00Z' } }).limitedUntil, undefined, 'one model full is not the account');
 });
 
 test('actionsLinks finds run and job links once', async () => {
@@ -1964,7 +1970,7 @@ test('the prompt of a PR thread holds only what the repository’s people and ap
 });
 
 test('network: agents reach only allowed hosts, through the platform proxy', async () => {
-  const { allowedBy, proxyEnv, recentlyBlocked, startEgress } = await import('../src/egress.ts');
+  const { allowedBy, proxyEnv, recentlyBlocked, recentlyReached, startEgress } = await import('../src/egress.ts');
   assert.ok(allowedBy(['api.anthropic.com'], 'API.Anthropic.com.'));
   assert.ok(!allowedBy(['api.anthropic.com'], 'evil-api.anthropic.com'));
   assert.ok(allowedBy(['*.nuget.org'], 'api.nuget.org'));
@@ -2016,6 +2022,7 @@ test('network: agents reach only allowed hosts, through the platform proxy', asy
     assert.deepEqual(await viaProxy(`http://127.0.0.1:${sitePort}/plain`), { status: 200, body: 'site /plain' });
     assert.equal((await viaProxy('http://exfil.example/x')).status, 403);
     assert.deepEqual(recentlyBlocked().map((b) => [b.host, b.count]).slice(0, 1), [['exfil.example', 2]]);
+    assert.deepEqual(recentlyReached().map((r) => [r.host, r.count]), [['127.0.0.1', 2]], 'hosts reached are counted apart');
     // A port out of range is refused, not thrown (which would end the platform); a link-local address never, even with `*`.
     list = ['*'];
     assert.match(await tunnel('127.0.0.1:99999'), /^HTTP\/1\.1 400/);

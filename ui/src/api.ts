@@ -214,8 +214,11 @@ export type SettingsResponse = {
     files: AssetFile[];
   };
   /** Why agents share the platform's user, why the firewall is off (null: they are not), and hosts refused lately. */
-  isolation: { userOff: string | null; firewallOff: string | null; blocked: { host: string; count: number; at: string }[] };
+  isolation: { userOff: string | null; firewallOff: string | null; blocked: HostCount[]; reached: HostCount[] };
 };
+
+/** A host the network proxy refused or let through, how often, and when last. */
+export type HostCount = { host: string; count: number; at: string };
 
 export type AssetFile = { name: string; group: 'instructions' | 'prompts' | 'skills'; source: string };
 
