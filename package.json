@@ -30,7 +30,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "mongodb": "^7.7.0",
+    "mongodb": "^7.10.0",
     "mssql": "^12.7.13",
     "pg": "^8.23.1"
   }
