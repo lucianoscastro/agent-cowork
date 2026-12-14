@@ -250,9 +250,12 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
       const base =
         (fix?.repo === repo ? fix.branch : '') ||
         project.baseBranch || cfg.baseBranch || (await gh(['repo', 'view', repo, '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name']));
-      const work = await checkout(repo, [`+refs/heads/${base}:refs/remotes/origin/${base}`], replay?.bases[repo] ?? `refs/remotes/origin/${base}`, {
+      // A replay's `origin/<base>` is the commit its first build started from, fetched alone: never the branch as it is now.
+      const from = replay ? replay.bases[repo] : `refs/heads/${base}`;
+      const work = await checkout(repo, [`+${from}:refs/remotes/origin/${base}`], `refs/remotes/origin/${base}`, {
         branch,
         dir: join(workspace, role),
+        replay: Boolean(replay),
       });
       repos.push({ role, repo, base, verify, work });
     }
@@ -504,7 +507,8 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
     const diffChecks = async () => {
       const found = await Promise.all(
         repos.map(async (r) => {
-          await fetchBranches(r.work, r.repo, [r.base]);
+          // A replay's base stays the commit it started from.
+          if (!replay) await fetchBranches(r.work, r.repo, [r.base]);
           return checkDiff(r.work.dir, `refs/remotes/origin/${r.base}`, { planned: plan.files, tests: plan.tests, folder: r.role });
         }),
       );

@@ -250,10 +250,13 @@ export function checkout(
   repo: string,
   refspecs: string[],
   commitish: string,
-  opts: { branch?: string; dir?: string } = {},
+  opts: { branch?: string; dir?: string; replay?: boolean } = {},
 ): Promise<Checkout> {
-  const cache = join(env.paths.work, 'repos', repo.replace('/', '__'));
+  // A replay (the golden set) gets its own cache, holding only what its refspecs fetch: in the shared one, the
+  // repository's later commits (the merged answer) would be in reach of the agent.
+  const cache = join(env.paths.work, 'repos', `${repo.replace('/', '__')}${opts.replay ? '__replay' : ''}`);
   return withLock(cache, async () => {
+    if (!existsSync(cache) && opts.replay) await run('git', ['init', '--bare', '--quiet', cache]);
     if (!existsSync(cache)) {
       // HTTPS + gh as the only credential helper: always this instance's GitHub token, never a host SSH key.
       await run('git', [

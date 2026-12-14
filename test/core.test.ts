@@ -2148,3 +2148,27 @@ test("the platform's git in a checkout uses the checkout's own git directory, wh
   assert.equal((await git(cache, 'worktree', 'list')).split('\n').length, 1, 'git forgot the worktree');
   rmSync(root, { recursive: true, force: true });
 });
+
+test("a replay's cache holds the commit it starts from and nothing after it", async () => {
+  const { fetchInto } = await import('../src/sh.ts');
+  const root = mkdtempSync(join(tmpdir(), 'acw-replay-'));
+  const git = (cwd: string, ...args: string[]) => sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd });
+  const remote = join(root, 'remote.git');
+  await git(root, 'init', '-q', '--bare', remote);
+  const seed = join(root, 'seed');
+  await git(root, 'clone', '-q', remote, seed);
+  for (const n of [1, 2, 3]) {
+    writeFileSync(join(seed, `f${n}`), `${n}`);
+    await git(seed, 'add', '-A');
+    await git(seed, 'commit', '-qm', `c${n}`);
+  }
+  await git(seed, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+  const start = await git(seed, 'rev-parse', 'HEAD~1');
+  const later = await git(seed, 'rev-parse', 'HEAD');
+  const cache = join(root, 'cache.git');
+  await git(root, 'init', '-q', '--bare', cache);
+  await fetchInto(cache, remote, [`+${start}:refs/remotes/origin/main`]);
+  assert.equal(await git(cache, 'rev-parse', 'refs/remotes/origin/main'), start);
+  await assert.rejects(git(cache, 'cat-file', '-e', later), 'the later commit is not in reach');
+  rmSync(root, { recursive: true, force: true });
+});
