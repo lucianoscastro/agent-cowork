@@ -17,6 +17,8 @@ A self-hosted control plane that runs a small team of AI coding agents for a sof
 | **Sentinel** | QA for each project's test environment. It finds the project's end-to-end suite on its own (Playwright, Cucumber or Cypress, from the repository's files), runs it once a day against the environment with a report format of its own choosing, runs each failed test again alone to rule out flakiness, reproduces the ones that keep failing in a real browser, and files the real bugs on the project's board with screenshots, the HAR and the steps (or comments on the open bug). Every few hours it also explores what changed in the repositories marked for it and sends what it confirms to the inbox, where a person turns it into a card. Setup is two checks, a URL and a branch per repository, plus one JSON of test variables per repository: the suite is found again on every run. |
 | **Documenter** | Keeps a living map of each repository in a docs folder (`.agents` by default): architecture, modules, data model, entry points, security, state machines, critical flows, technical debt and one file per business domain, with Mermaid diagrams and a `file:line` reference for every rule. The first run writes it all; every few days it updates what new commits touched. It writes only in that folder and opens one PR per repository, updating it while it is open. |
 
+It also has **legal agents**, one per area of law (`legal-tributario`, `legal-civil`), for a law firm: from a briefing and the client's documents (PDFs read page by page, scans by OCR) they research an acervo of official norms (their only legal source: no web), write a thesis, have an adversary attack it, and stop for the lawyer to approve, edit or reject it in **Cases**. Then they draft the opinion or pleading, the platform checks every citation and quotation against the acervo and the parts the law requires, and they deliver a Word document in the firm's template with the list of what the lawyer checks before signing. They never file, send or sign anything. See [docs/legal.md](docs/legal.md).
+
 Agents run on **Claude Code**, **Codex** or **Antigravity (`agy`)**, each authenticated with an **API key or an account login**. Everything is configured in an admin UI. Run one container per company, with nothing shared between them.
 
 > Start with **dry run** on (the default). Agents then do all the work (models, verification) but write nothing to GitHub or Jira, so you can compare their judgment with yours first.
@@ -92,8 +94,9 @@ Only bootstrap settings live in the env file. Everything else is stored in the d
 | Variable | Description |
 | --- | --- |
 | `INSTANCE_NAME` | Shown in the UI and logs. |
-| `AGENTS` | The agents this instance has, by name or `dev` for the 7 software agents: `dev`, `approver,dependabot`… Commas or spaces. Unset: no agents. An agent left out does not exist in the instance, and its pages are hidden. |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The single admin user of the UI. |
+| `AGENTS` | The agents this instance has, by name or a shortcut: `dev` for the 7 software agents, `legal` for every legal agent; `dev`, `approver,dependabot`, `legal-tributario`… Commas or spaces. Unset: no agents. An agent left out does not exist in the instance, and its pages are hidden. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The admin user of the UI, who adds one login per person in **Setup → People** (admin, or member: only Cases). |
+| `ACERVO_DIR` | Where the legal agents' acervos are, one folder per area (`tributario`, `civil`). Default `/acervo`. |
 | `AGENTCOWORK_SECRET_KEY` | At least 16 characters. Encrypts stored secrets and signs sessions. Losing it makes stored secrets unreadable, and you have to re-enter them. |
 | `UI_PORT` | Port inside the container. Default `8080`. |
 
@@ -106,7 +109,9 @@ Only bootstrap settings live in the env file. Everything else is stored in the d
 | `/data/auth` | Codex and Antigravity account logins (Claude's account token is stored encrypted in the database) | Yes, sensitive |
 | `/data/logs` | Run logs and runtime transcripts, kept until you delete them in **Runs** | Optional |
 | `/data/brain` (bind) | Project brains: one Markdown vault per project, lessons the agents learned. Bind-mount it (owned by uid 1000) to open a project's folder in Obsidian. | Yes (included in `/backups`) |
-| `/backups` (bind) | Daily online backups of `db`, `auth` and the brains, keeping 7 days | — |
+| `/backups` (bind) | Daily online backups of `db`, `auth`, the brains and the legal cases, keeping 7 days | — |
+| `/data/cases` | The legal agents' cases: briefings, client documents, stages and deliverables (client data) | Yes (included in `/backups`) |
+| `/acervo/<area>` (bind, read-only) | Each legal agent's acervo of official norms, built by its pipeline | No (rebuildable) |
 | `/overrides` (bind, read-only, optional) | Replacements for the shipped instructions, skills and prompts | — |
 
 An older compose file (no `user: root` and `cap_add`) still starts, as `node`: agents then share the platform's user, and no firewall holds them to the network proxy (tools that use the proxy still meet its list; a program that ignores it reaches any host). **Setup → General → Network** says so. Copy the hardening lines of [`compose.example.yaml`](compose.example.yaml) to isolate them. On the first start with them, the platform opens the checkouts and the package caches to the agents' group (uid 1001), hands the runtime logins to the agents' user, and closes its own folders to everyone else.
@@ -119,7 +124,7 @@ The image ships defaults, versioned in [`defaults/`](defaults):
 | --- | --- |
 | `defaults/AGENTS.md` | Global instructions. At startup each runtime gets a link to it in its own place (`~/.claude/CLAUDE.md`, `$CODEX_HOME/AGENTS.md`, `~/.gemini/GEMINI.md`). |
 | `defaults/skills/` | `code-rules`, `review-code`, `tdd-workflow`, `systematic-debugging`, `spec-writing`, `browser-check`, `backend-patterns`, `frontend-patterns`, `design-system`, `ui-taste`, `git-workflow`, `codebase-onboarding`, and the audit skills `check-pre-deploy`, `check-privacy`, `check-performance`, `check-reliability`, `check-test-gaps`, `check-code-health`, `check-dependencies`, `check-accessibility` |
-| `defaults/prompts/` | SCOPED prompts (Scope, Context, Operations, Plan B, Edges, Done), one folder per agent: `approver/review`, `dependabot/assess`, `developer/{plan, review-plan, implement, fix, review-diff, address-review, follow-up}`, `auditor/audit` (one prompt for every audit category, pointed at its skill), `sentinel/{reproduce, explore}`, `documenter/document`, `brain/learn`, plus the subagents in `developer/agents/`. |
+| `defaults/prompts/` | SCOPED prompts (Scope, Context, Operations, Plan B, Edges, Done), one folder per agent: `approver/review`, `dependabot/assess`, `developer/{plan, review-plan, implement, fix, review-diff, address-review, follow-up}`, `auditor/audit` (one prompt for every audit category, pointed at its skill), `sentinel/{reproduce, explore}`, `documenter/document`, `brain/learn`, `legal/{reader, research, thesis, adversary, draft, review}` (shared by every area of law), plus the subagents in `developer/agents/`. |
 
 To replace any of them, mount your own file or folder read-only at the same path under `/overrides`, for example `./overrides/prompts/approver/review.md:/overrides/prompts/approver/review.md:ro`. The UI shows whether each item is the **default** or a **custom mount**. By design, they cannot be edited in the UI. Files must be readable by uid 1000 and, for instructions and skills, by the agents' uid 1001 (readable by all, for example).
 
