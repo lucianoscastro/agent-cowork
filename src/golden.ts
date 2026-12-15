@@ -74,10 +74,15 @@ for (const key of args) {
   // Where the first build started: the parent of the pull request's first commit. The tests people merged: the test
   // files the pull request added or changed, as merged.
   const bases: Record<string, string> = {};
+  let at = '';
   const tests = new Map<string, { pr: WatchedPr; files: string[] }>();
   for (const pr of merged) {
-    const [first] = await ghJson<{ parents: { sha: string }[] }[]>(['api', `repos/${pr.repo}/pulls/${pr.number}/commits?per_page=1`]);
+    const [first] = await ghJson<{ parents: { sha: string }[]; commit: { committer: { date: string } } }[]>([
+      'api',
+      `repos/${pr.repo}/pulls/${pr.number}/commits?per_page=1`,
+    ]);
     bases[pr.repo] = first.parents[0].sha;
+    if (!at || first.commit.committer.date < at) at = first.commit.committer.date;
     const files = await ghJson<{ filename: string; status: string }[]>(['api', `repos/${pr.repo}/pulls/${pr.number}/files?per_page=100`]);
     tests.set(pr.repo, { pr, files: files.filter((f) => f.status !== 'removed' && TEST_FILE.test(f.filename)).map((f) => f.filename) });
   }
@@ -98,7 +103,7 @@ for (const key of args) {
     { agent: 'developer', item: `golden:${key}`, title: `${project.name} · golden set`, dryRun: true, timeoutMs: cfg.limits.runMinutes * 60_000 },
     (run) => {
       id = run.id;
-      return replayCard(run, key, project, { bases, settings, evaluate });
+      return replayCard(run, key, project, { bases, at, settings, evaluate });
     },
   );
   const found = getRun(id);

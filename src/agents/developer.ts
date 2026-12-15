@@ -209,7 +209,8 @@ async function handle(items: Items, key: string, project: Project, dryRun: boole
  * branch and without checkpoints, and with the settings given (the models). `evaluate` scores the build before the
  * checkouts go.
  */
-export type Replay = { bases: Record<string, string>; settings: Partial<Settings['agents.developer']>; evaluate: (run: Run, repos: RepoCheckout[]) => Promise<void> };
+/** `bases`: the commit each pull request started from; `at`: when the first build started, for the project's other repositories. */
+export type Replay = { bases: Record<string, string>; at: string; settings: Partial<Settings['agents.developer']>; evaluate: (run: Run, repos: RepoCheckout[]) => Promise<void> };
 
 export const replayCard = (run: Run, key: string, project: Project, replay: Replay) => work(run, key, project, true, [], replay);
 
@@ -251,7 +252,11 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
         (fix?.repo === repo ? fix.branch : '') ||
         project.baseBranch || cfg.baseBranch || (await gh(['repo', 'view', repo, '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name']));
       // A replay's `origin/<base>` is the commit its first build started from, fetched alone: never the branch as it is now.
-      const from = replay ? replay.bases[repo] : `refs/heads/${base}`;
+      // A repository with no merged pull request starts from its branch as it was when the first build started.
+      const from = !replay
+        ? `refs/heads/${base}`
+        : replay.bases[repo] || (await gh(['api', `repos/${repo}/commits?sha=${encodeURIComponent(base)}&until=${replay.at}&per_page=1`, '-q', '.[0].sha']));
+      if (!from) throw new Error(`${repo} has no commit on ${base} before ${replay?.at}`);
       const work = await checkout(repo, [`+${from}:refs/remotes/origin/${base}`], `refs/remotes/origin/${base}`, {
         branch,
         dir: join(workspace, role),
