@@ -85,7 +85,7 @@ const translations = {
     'The accounts the agents act as. Credentials are stored encrypted and never shown again; the agents never see the GitHub or Jira ones.':
       'As contas com que os agentes atuam. As credenciais são armazenadas criptografadas e nunca mais exibidas; os agentes nunca veem as do GitHub nem as do Jira.',
     // Login
-    'Sign in with the admin user configured for this container.': 'Entre com o usuário admin configurado para este container.',
+    'Sign in with your user, or the admin user configured for this container.': 'Entre com o seu usuário ou com o usuário admin configurado para este container.',
     Username: 'Usuário',
     Password: 'Senha',
     'Sign in': 'Entrar',
@@ -180,6 +180,7 @@ const translations = {
     'firewall on': 'firewall ligado',
     "Agents can read the platform's data: {reason}.": 'Os agentes conseguem ler os dados da plataforma: {reason}.',
     'Agents can reach any host, past the list below: {reason}.': 'Os agentes conseguem acessar qualquer host, além da lista abaixo: {reason}.',
+    "This instance's agents reach only the model providers: the list below does not apply to them.": 'Os agentes desta instância acessam só os provedores de modelo: a lista abaixo não se aplica a eles.',
     "Agents and the repositories' commands reach the network only through the platform, and only these hosts. One per line: a host (api.example.com), its subdomains (*.example.com), or * for any host. The hosts of the projects' test environments are allowed too.":
       'Os agentes e os comandos dos repositórios acessam a rede só pela plataforma, e só estes hosts. Um por linha: um host (api.example.com), os subdomínios dele (*.example.com) ou * para qualquer host. Os hosts dos ambientes de teste dos projetos também são permitidos.',
     'Allowed hosts': 'Hosts permitidos',
@@ -318,7 +319,7 @@ const translations = {
     'The accounts the agents act as. Credentials are stored encrypted and never shown again; the agents never see the GitHub or Jira ones.':
       'Las cuentas con las que actúan los agentes. Las credenciales se guardan cifradas y no se vuelven a mostrar; los agentes nunca ven las de GitHub ni las de Jira.',
     // Login
-    'Sign in with the admin user configured for this container.': 'Inicia sesión con el usuario admin configurado para este contenedor.',
+    'Sign in with your user, or the admin user configured for this container.': 'Inicia sesión con tu usuario o con el usuario admin configurado para este contenedor.',
     Username: 'Usuario',
     Password: 'Contraseña',
     'Sign in': 'Iniciar sesión',
@@ -411,6 +412,7 @@ const translations = {
     'firewall on': 'firewall encendido',
     "Agents can read the platform's data: {reason}.": 'Los agentes pueden leer los datos de la plataforma: {reason}.',
     'Agents can reach any host, past the list below: {reason}.': 'Los agentes pueden acceder a cualquier host, más allá de la lista de abajo: {reason}.',
+    "This instance's agents reach only the model providers: the list below does not apply to them.": 'Los agentes de esta instancia acceden solo a los proveedores de modelos: la lista de abajo no se aplica a ellos.',
     "Agents and the repositories' commands reach the network only through the platform, and only these hosts. One per line: a host (api.example.com), its subdomains (*.example.com), or * for any host. The hosts of the projects' test environments are allowed too.":
       'Los agentes y los comandos de los repositorios acceden a la red solo a través de la plataforma, y solo a estos hosts. Uno por línea: un host (api.example.com), sus subdominios (*.example.com) o * para cualquier host. Los hosts de los entornos de prueba de los proyectos también están permitidos.',
     'Allowed hosts': 'Hosts permitidos',

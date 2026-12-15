@@ -32,7 +32,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
       </div>
       <form className="card login-card" onSubmit={submit}>
         <h1>agentCowork</h1>
-        <p className="muted">{t('Sign in with the admin user configured for this container.')}</p>
+        <p className="muted">{t('Sign in with your user, or the admin user configured for this container.')}</p>
         <label className="field">
           <span className="field-label">{t('Username')}</span>
           <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />

@@ -6,7 +6,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { asset, type AssetSource, DEFAULTS_DIR } from './assets.ts';
 import { type AgentId, agentSettings, dbSecretName, DEFAULTS, envSecretName, isSection, type Project, PROVIDERS, type ProviderId, read, SECRETS, type SectionKey, parseTestVars, validateProjects, write } from './config.ts';
 import { brainDir, brainSlug, deleteNote, listNotes, looksSecret, putNote, validNotePath } from './brain.ts';
-import { safeEqual, signSession, verifySession } from './crypto.ts';
+import { signSession, verifySession } from './crypto.ts';
 import { databaseUrl, probeDatabase } from './databases.ts';
 import { audit, auditLog, deleteSecret, getSecret, inboxItems, Items, itemsByStatus, secretNames, setSecret } from './db.ts';
 import { firewall, recentlyBlocked, recentlyReached } from './egress.ts';
@@ -15,7 +15,7 @@ import { applyGithubEnv, testGithub } from './integrations/github.ts';
 import { isolationOff } from './isolation.ts';
 import { checkBoard, jiraStatus, testJira } from './integrations/jira.ts';
 import { type Ctx, HttpError, projectRepo, requiredText, route, routes, savedProject } from './http.ts';
-import { AGENTS, agentStatus, familyRoutes, instanceManifests, instanceUses, manifest } from './registry.ts';
+import { AGENTS, agentStatus, familyRoutes, instanceManifests, instanceUses, manifest, modelsOnlyInstance } from './registry.ts';
 import { forceAgent } from './wake.ts';
 import { providerStatus } from './providers/index.ts';
 import { liveOutput } from './live.ts';
@@ -28,6 +28,7 @@ import { listModels } from './providers/models.ts';
 import { deleteRuns, getRun, killAgent, killRun, listRuns, runFiles } from './runs.ts';
 import { isPolling, lastError, lastPoll, wake } from './scheduler.ts';
 import { log, recentLogs } from './sh.ts';
+import { authenticate, deleteUser, listUsers, MIN_PASSWORD, putUser, roleOf } from './users.ts';
 
 const UI_DIR = join(import.meta.dirname, '..', 'ui', 'dist');
 const COOKIE = 'acw_session';
@@ -135,13 +136,32 @@ function assetsInfo() {
 
 // --- routes ---
 
-route('GET', '/api/me', ({ user }) => ({ user, instance: env.instanceName }));
+route('GET', '/api/me', ({ user, role }) => ({ user, role, instance: env.instanceName }), { member: true });
+
+// The people who log in besides the environment's admin (users.ts).
+route('GET', '/api/users', () => ({ users: listUsers(), minPassword: MIN_PASSWORD }));
+route('PUT', '/api/users/:name', async ({ body, user }, [name]) => {
+  const b = (await body()) as { role?: unknown; password?: unknown };
+  try {
+    const saved = await putUser(name, { role: b.role, password: b.password }, user);
+    audit(user, 'users.put', `${saved.username}: ${saved.role}${b.password !== undefined ? ', password set' : ''}`);
+    return saved;
+  } catch (err) {
+    throw new HttpError(400, (err as Error).message);
+  }
+});
+route('DELETE', '/api/users/:name', ({ user }, [name]) => {
+  if (!deleteUser(name)) throw new HttpError(404, 'No such person');
+  audit(user, 'users.delete', name);
+  return { deleted: true };
+});
 
 route('GET', '/api/overview', () => {
   const inbox = inboxItems();
   return {
     instance: env.instanceName,
-    live: AGENTS.filter((id) => agentSettings(id).dryRun === false),
+    // Live: writing to GitHub or Jira. An agent that writes nowhere outside (a legal one) is never in the warning.
+    live: AGENTS.filter((id) => agentSettings(id).dryRun === false && manifest(id).uses.some((u) => u === 'github' || u === 'jira')),
     agents: AGENTS.map((id) => ({ id, ...agentStatus(id), polling: isPolling(id), lastPoll: lastPoll[id] ?? null, lastError: lastError[id] ?? null })),
     uses: instanceUses(),
     running: listRuns({ status: 'running', limit: 50 }),
@@ -165,7 +185,7 @@ route('GET', '/api/settings', () => ({
   uses: instanceUses(),
   assets: assetsInfo(),
   // How agents are kept apart from the platform: their own user, the firewall, and the hosts the proxy refused lately.
-  isolation: { userOff: isolationOff ?? null, firewallOff: firewall().reason ?? null, blocked: recentlyBlocked(), reached: recentlyReached() },
+  isolation: { userOff: isolationOff ?? null, firewallOff: firewall().reason ?? null, blocked: recentlyBlocked(), reached: recentlyReached(), modelsOnly: modelsOnlyInstance() },
 }));
 
 route('PUT', '/api/settings/:section', async ({ body, user }, [section]) => {
@@ -603,16 +623,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const ip = req.socket.remoteAddress ?? '?';
     if (rateLimited(ip)) return json(res, 429, { error: 'Too many attempts, wait a minute' });
     const { username, password } = (await readBody(req)) as { username?: unknown; password?: unknown };
-    const ok =
-      typeof username === 'string' && typeof password === 'string' &&
-      safeEqual(username, env.adminUsername) && safeEqual(password, env.adminPassword);
-    if (!ok) {
+    const who = typeof username === 'string' && typeof password === 'string' && password.length <= 200 ? await authenticate(username, password) : undefined;
+    if (!who) {
       audit(String(username ?? '?').slice(0, 60), 'login.failed', ip);
       return json(res, 401, { error: 'Invalid username or password' });
     }
-    audit(env.adminUsername, 'login', ip);
-    res.setHeader('Set-Cookie', sessionCookie(req, signSession(env.secretKey, env.adminUsername), 12 * 3600));
-    return json(res, 200, { user: env.adminUsername });
+    audit(who.user, 'login', ip);
+    res.setHeader('Set-Cookie', sessionCookie(req, signSession(env.secretKey, who.user), 12 * 3600));
+    return json(res, 200, { user: who.user, role: who.role });
   }
   if (url.pathname === '/api/logout' && req.method === 'POST') {
     res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
@@ -620,13 +638,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   const user = verifySession(env.secretKey, cookie(req, COOKIE));
-  if (!user || user !== env.adminUsername) return json(res, 401, { error: 'Not logged in' });
+  // Removed by an admin since logging in: no role, no session.
+  const role = user ? roleOf(user) : undefined;
+  if (!user || !role) return json(res, 401, { error: 'Not logged in' });
 
   for (const r of routes) {
     const m = r.method === req.method ? url.pathname.match(r.pattern) : null;
     if (!m) continue;
+    if (role === 'member' && !r.member) return json(res, 403, { error: 'Only an admin can do this' });
     try {
-      const out = await r.handler({ req, res, url, user, role: 'admin', body: () => readBody(req) } satisfies Ctx, m.slice(1).map(decodeURIComponent));
+      const out = await r.handler({ req, res, url, user, role, body: () => readBody(req) } satisfies Ctx, m.slice(1).map(decodeURIComponent));
       if (out !== undefined) json(res, 200, out);
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 500;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { SECRETS } from '../config.ts';
 import { TOOLS_TOKEN_ENV } from '../databases.ts';
 import { getSecret } from '../db.ts';
+import { networkEnv } from '../egress.ts';
 import { env } from '../env.ts';
 import { readAgentFile, spawnAgent } from '../isolation.ts';
 import { log } from '../sh.ts';
@@ -116,7 +117,7 @@ export async function runCodex<T>(req: ProviderRequest): Promise<ProviderResult<
   ];
   const out = await spawnStream('codex', args, {
     cwd: req.cwd,
-    env: { ...credentials(), ...(req.tools ? { [TOOLS_TOKEN_ENV]: req.tools.token } : {}) },
+    env: { ...credentials(), ...(req.tools ? { [TOOLS_TOKEN_ENV]: req.tools.token } : {}), ...networkEnv(req.network) },
     home: req.home!,
     input: req.prompt,
     signal: req.run.signal,

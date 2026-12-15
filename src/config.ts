@@ -94,7 +94,8 @@ export const outputLanguage = (): string => LANGUAGES[read('general').language] 
  * one by one: `*.googleapis.com` would take in storage uploads), GitHub downloads but not github.com itself (a push to
  * someone's repository carries code out), and the package registries of the stacks the image ships.
  */
-export const DEFAULT_HOSTS = [
+/** The runtimes' APIs and logins: all a legal agent's calls reach (egress.ts, the models scope). */
+export const RUNTIME_HOSTS = [
   'api.anthropic.com',
   'console.anthropic.com',
   'platform.claude.com',
@@ -108,6 +109,10 @@ export const DEFAULT_HOSTS = [
   'daily-cloudcode-pa.googleapis.com',
   'aicode.googleapis.com',
   'generativelanguage.googleapis.com',
+];
+
+export const DEFAULT_HOSTS = [
+  ...RUNTIME_HOSTS,
   'codeload.github.com',
   '*.githubusercontent.com',
   'registry.npmjs.org',

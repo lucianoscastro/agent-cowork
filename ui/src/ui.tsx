@@ -198,10 +198,10 @@ export const Num = ({ value, onChange, min, max }: { value: number; onChange: (v
   <input type="number" value={value} min={min} max={max} onChange={(e) => onChange(Number(e.target.value))} />
 );
 
-export function Select<V extends string>({ value, onChange, options }: { value: V; onChange: (v: V) => void; options: { value: V; label: string }[] }) {
+export function Select<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: { value: V; label: string }[]; label?: string }) {
   const t = useT();
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value as V)}>
+    <select value={value} onChange={(e) => onChange(e.target.value as V)} aria-label={label}>
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {t(o.label)}

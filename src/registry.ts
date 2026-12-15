@@ -33,6 +33,8 @@ export type AgentManifest = {
   jira?: () => { trigger?: string; statuses: [string, string][]; types: [string, string][] };
   /** The usage page reports what its cards came to, by model. */
   cardOutcomes?: boolean;
+  /** Its calls reach only the model providers (egress.ts, scope 'models'). */
+  modelsOnly?: boolean;
 };
 
 /** A family of agents (software, legal): its manifests, the shortcuts AGENTS accepts for them, and its own API. */
@@ -63,6 +65,13 @@ export function parseAgents(value: string): AgentId[] {
 }
 
 export const AGENTS = parseAgents(env.agents);
+
+/**
+ * Every agent of the instance reaches only the model providers: then the general proxy lets through only those hosts
+ * too, so a call that picks it by hand (any agent process can reach any loopback port) reaches nothing more. Exported
+ * for tests.
+ */
+export const modelsOnlyInstance = (agents = AGENTS): boolean => agents.length > 0 && agents.every((a) => manifest(a).modelsOnly);
 
 /** What the instance's agents use, for the pages and integrations the UI shows. */
 export const instanceUses = (agents = AGENTS): Use[] => [...new Set(agents.flatMap((a) => manifest(a).uses))];

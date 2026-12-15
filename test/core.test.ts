@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { decide } from '../src/agents/dev/approver.ts';
-import { instanceUses, manifest, parseAgents } from '../src/registry.ts';
+import { instanceUses, manifest, modelsOnlyInstance, parseAgents } from '../src/registry.ts';
 import { checksState, parseBump, parseBumps, updateType } from '../src/agents/dev/dependabot.ts';
 import { checkpointRef, clearCheckpoints, fromSpec, parseChecks, parseTasks, resumeBuild, reviewPasses, saveCheckpoint, specBrief, taskBrief, taskFingerprints, unproven, validPromotion } from '../src/agents/dev/developer.ts';
 import { approvalOf, lintSpec, offline, planSubtasks, save as saveSpec } from '../src/agents/dev/pm.ts';
@@ -2179,10 +2179,42 @@ test('agents: AGENTS lists the agents an instance has, none by default, dev for 
   assert.equal(parseAgents('dev').length, 7);
   // Any order, case and separator; each agent once, in the UI's order.
   assert.deepEqual(parseAgents(' dependabot, Approver approver'), ['approver', 'dependabot']);
-  assert.throws(() => parseAgents('dev,lawyer'), /Unknown agent in AGENTS: lawyer\. Known: dev, approver/);
+  assert.throws(() => parseAgents('dev,lawyer'), /Unknown agent in AGENTS: lawyer\. Known: dev, legal, approver/);
+  // legal: every area of law; an area alone, or beside the software agents.
+  assert.deepEqual(parseAgents('legal'), ['legal-tributario', 'legal-civil']);
+  assert.deepEqual(parseAgents('approver, legal-tributario'), ['approver', 'legal-tributario']);
+  // A legal agent needs no GitHub, Jira or projects: only its cases.
+  assert.deepEqual(instanceUses(['legal-tributario']), ['cases']);
   assert.throws(() => parseAgents('constructor'), /Unknown agent/);
   // The UI shows only what the listed agents use: the Approver alone needs no Jira and no projects.
   assert.deepEqual(instanceUses(['approver']), ['github']);
   assert.deepEqual(instanceUses([]), []);
   assert.ok(instanceUses(['developer']).includes('jira'));
+  assert.ok(modelsOnlyInstance(['legal-tributario', 'legal-civil']), 'a legal-only instance reaches only the model providers');
+  assert.ok(!modelsOnlyInstance(['legal-tributario', 'approver']));
+  assert.ok(!modelsOnlyInstance([]));
+});
+
+test('users: each person logs in as themselves, with a role; a removed person loses the session', async () => {
+  const { authenticate, deleteUser, hashPassword, listUsers, passwordMatches, putUser, roleOf } = await import('../src/users.ts');
+  const stored = await hashPassword('a long password 1');
+  assert.ok(stored.startsWith('scrypt$32768$8$3$'), 'the cost is stored with the hash');
+  assert.ok(await passwordMatches('a long password 1', stored));
+  assert.ok(!(await passwordMatches('a long password 2', stored)));
+  assert.notEqual(await hashPassword('a long password 1'), stored, 'a salt of its own');
+  await assert.rejects(putUser('Ana', { role: 'member' }, 'admin'), /needs a password/);
+  await assert.rejects(putUser('ana', { password: 'short' }, 'admin'), /12 to 200 characters/);
+  await assert.rejects(putUser('../ana', { password: 'a long password 1' }, 'admin'), /username/);
+  await assert.rejects(putUser('ana', { password: 'a long password 1', role: 'root' }, 'admin'), /admin or member/);
+  await putUser('Ana', { password: 'a long password 1' }, 'admin');
+  assert.deepEqual(await authenticate('ANA', 'a long password 1'), { user: 'ana', role: 'member' });
+  assert.equal(await authenticate('ana', 'wrong password!!'), undefined);
+  assert.equal(await authenticate('nobody', 'a long password 1'), undefined);
+  assert.equal(await authenticate('', ''), undefined, 'no admin login without ADMIN_USERNAME');
+  await putUser('ana', { role: 'admin' }, 'admin');
+  assert.equal(roleOf('ana'), 'admin');
+  assert.ok(await authenticate('ana', 'a long password 1'), 'a role change keeps the password');
+  assert.deepEqual(listUsers().map((u) => [u.username, u.role, u.createdBy]), [['ana', 'admin', 'admin']]);
+  assert.ok(deleteUser('ana'));
+  assert.equal(roleOf('ana'), undefined, 'the session of a removed person ends');
 });

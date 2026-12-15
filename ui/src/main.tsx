@@ -4,6 +4,7 @@ import { type AgentId, api, CHANGED, type Overview, setUnauthorizedHandler } fro
 import { Activity } from './pages/Activity';
 import { AgentPage, TeamPage } from './pages/Agents';
 import { Brain } from './pages/Brain';
+import { Cases } from './pages/Cases';
 import { Accounts } from './pages/Accounts';
 import { Assets } from './pages/Assets';
 import { Findings } from './pages/Findings';
@@ -11,6 +12,7 @@ import { General } from './pages/General';
 import { Home } from './pages/Home';
 import { Inbox } from './pages/Inbox';
 import { Login } from './pages/Login';
+import { People } from './pages/People';
 import { Projects } from './pages/Projects';
 import { RunDetailPage, Runs } from './pages/Runs';
 import { Usage } from './pages/Usage';
@@ -30,6 +32,7 @@ function navGroups(data?: Overview) {
       id: 'work',
       label: 'Work',
       pages: [
+        ...page('cases', 'Cases', uses.has('cases')),
         { path: 'inbox', label: 'Inbox' },
         { path: 'runs', label: 'Runs' },
         ...page('findings', 'Findings', uses.has('findings')),
@@ -45,6 +48,7 @@ function navGroups(data?: Overview) {
         ...page('projects', 'Projects', uses.has('projects')),
         { path: 'accounts', label: 'Accounts' },
         { path: 'general', label: 'General' },
+        { path: 'people', label: 'People' },
         { path: 'instructions', label: 'Instructions' },
         { path: 'activity', label: 'Activity' },
       ],
@@ -91,6 +95,8 @@ function Page({ route, agents }: { route: string[]; agents?: AgentId[] }) {
   switch (page) {
     case undefined:
       return <Home />;
+    case 'cases':
+      return <Cases route={route} admin />;
     case 'inbox':
       return <Inbox />;
     case 'runs':
@@ -107,6 +113,8 @@ function Page({ route, agents }: { route: string[]; agents?: AgentId[] }) {
       return <Accounts />;
     case 'general':
       return <General />;
+    case 'people':
+      return <People />;
     case 'instructions':
       return <Assets />;
     case 'usage':
@@ -118,7 +126,42 @@ function Page({ route, agents }: { route: string[]; agents?: AgentId[] }) {
   }
 }
 
-function Shell({ me, onLogout }: { me: { user: string; instance: string }; onLogout: () => void }) {
+type Me = { user: string; role: 'admin' | 'member'; instance: string };
+
+/** A member's shell (a lawyer): the cases only, which are all its routes allow. */
+function MemberShell({ me, onLogout }: { me: Me; onLogout: () => void }) {
+  const t = useT();
+  const route = useRoute();
+  useEffect(() => {
+    document.title = `${t('Cases')} · ${me.instance}`;
+  }, [t, me.instance]);
+  return (
+    <>
+      <header className="globalnav">
+        <nav className="globalnav-inner" aria-label={t('Main')}>
+          <a href="#/cases" className="brand">
+            agentCowork<span>{me.instance}</span>
+          </a>
+          <a href="#/cases" className="group active" aria-current="page">
+            {t('Cases')}
+          </a>
+          <span className="nav-prefs">
+            <LanguagePicker />
+            <ThemeToggle />
+          </span>
+          <button className="logout" onClick={onLogout}>
+            {t('Log out {user}', { user: me.user })}
+          </button>
+        </nav>
+      </header>
+      <main className="content" id="main" tabIndex={-1}>
+        <Cases route={route[0] === 'cases' ? route : ['cases']} admin={false} />
+      </main>
+    </>
+  );
+}
+
+function Shell({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const t = useT();
   const route = useRoute();
   const { data, reload } = useFetch<Overview>('/overview', 15_000);
@@ -265,14 +308,15 @@ function Shell({ me, onLogout }: { me: { user: string; instance: string }; onLog
 }
 
 function App() {
-  const [me, setMe] = useState<{ user: string; instance: string } | null | undefined>();
+  const [me, setMe] = useState<Me | null | undefined>();
   useEffect(() => {
     setUnauthorizedHandler(() => setMe(null));
-    api<{ user: string; instance: string }>('/me').then(setMe, () => setMe(null));
+    api<Me>('/me').then(setMe, () => setMe(null));
   }, []);
   if (me === undefined) return null;
-  if (me === null) return <Login onLogin={() => api<{ user: string; instance: string }>('/me').then(setMe)} />;
-  return <Shell me={me} onLogout={() => api('/logout', { method: 'POST' }).then(() => setMe(null))} />;
+  if (me === null) return <Login onLogin={() => api<Me>('/me').then(setMe)} />;
+  const logout = () => api('/logout', { method: 'POST' }).then(() => setMe(null));
+  return me.role === 'member' ? <MemberShell me={me} onLogout={logout} /> : <Shell me={me} onLogout={logout} />;
 }
 
 applyTheme();

@@ -29,6 +29,7 @@ export {
   repoFolder,
   type Reviewer,
   reviewer,
+  RUNTIME_HOSTS,
   type Settings,
   type Shadow,
   str,
@@ -53,4 +54,4 @@ export { checkout, type Checkout, fetchBranches, forEachLimit, log, maskSecrets,
 export { runsUsage } from './usage.ts';
 export { takeForce, wake } from './wake.ts';
 // Last: the registry loads the families, whose modules use everything above as they load.
-export { type AgentFamily, type AgentManifest, agentStatus, type Use } from './registry.ts';
+export { type AgentFamily, type AgentManifest, AGENTS, agentStatus, type Use } from './registry.ts';

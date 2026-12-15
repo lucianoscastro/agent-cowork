@@ -22,6 +22,8 @@ export const env = {
     logs: join(dataDir, 'logs'),
     // Project brains (Markdown vaults); bind-mount it to open them in Obsidian.
     brain: process.env.BRAIN_DIR ?? join(dataDir, 'brain'),
+    // The legal agents' cases: client data, backed up, closed to the agents' user.
+    cases: join(dataDir, 'cases'),
   },
 };
 

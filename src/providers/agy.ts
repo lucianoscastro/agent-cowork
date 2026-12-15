@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SECRETS } from '../config.ts';
 import { getSecret } from '../db.ts';
+import { networkEnv } from '../egress.ts';
 import { agentDir, NO_FOLLOW, runAgent } from '../isolation.ts';
 import { log } from '../sh.ts';
 import type { ProviderRequest, ProviderResult } from './index.ts';
@@ -54,7 +55,7 @@ export async function runAgy<T>(req: ProviderRequest): Promise<ProviderResult<T>
   ];
   const out = await spawnStream('agy', args, {
     cwd: req.cwd,
-    env: await configure(),
+    env: { ...(await configure()), ...networkEnv(req.network) },
     home: linkAgyHome(req.home!),
     signal: req.run.signal,
     transcript: req.run.transcript(req.label),

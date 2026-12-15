@@ -32,6 +32,8 @@ export type ProviderRequest = {
   browserIfClaude?: string;
   /** The platform's own tools (the project's databases) for this call; runtimes that cannot reach them work without. */
   tools?: ToolServer;
+  /** models: the call reaches only the model providers' hosts (egress.ts), whatever General allows. */
+  network?: 'models';
   /** Providers to fall back to only after the others, e.g. the other reviewer's, to keep reviews independent. */
   avoid?: ProviderId[];
   /** The call's own folder, its HOME (set by callProvider): the runtime's config and files live there, and go with it. */

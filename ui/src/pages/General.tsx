@@ -91,6 +91,7 @@ export function General() {
             "Agents and the repositories' commands reach the network only through the platform, and only these hosts. One per line: a host (api.example.com), its subdomains (*.example.com), or * for any host. The hosts of the projects' test environments are allowed too.",
           )}
         </p>
+        {data.isolation.modelsOnly && <p className="hint">{t("This instance's agents reach only the model providers: the list below does not apply to them.")}</p>}
         <Field label="Allowed hosts">
           <Lines value={general.allowedHosts} onChange={(allowedHosts) => setGeneral({ ...general, allowedHosts })} rows={10} />
         </Field>

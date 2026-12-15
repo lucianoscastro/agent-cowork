@@ -76,12 +76,13 @@ RUN : "security updates of ${SECURITY_UPDATES}" \
  && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
  && apt-get update && apt-get -y upgrade \
  && apt-get install -y --no-install-recommends git gh ${DOTNET_PACKAGES} chromium fonts-liberation python3 nftables \
+    poppler-utils tesseract-ocr tesseract-ocr-por \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
  && groupadd --gid 1001 agent && useradd --uid 1001 --gid agent --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin agent \
  && usermod --append --groups agent node \
- && mkdir -p /data/db /data/work /data/auth /data/logs /data/brain && chown -R node:node /data \
- && chmod 750 /data/db /data/logs /data/brain
+ && mkdir -p /data/db /data/work /data/auth /data/logs /data/brain /data/cases && chown -R node:node /data \
+ && chmod 750 /data/db /data/logs /data/brain /data/cases
 COPY --from=tools /opt/npm/lib/node_modules/pnpm /usr/local/lib/pnpm
 # Claude Code is a standalone native (glibc) binary; the npm wrapper around it is not needed.
 COPY --from=tools /opt/npm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/local/bin/claude

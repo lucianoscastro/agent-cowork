@@ -35,7 +35,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
 /** An agent's id; each family lists its own (agents/). */
 export type AgentId = string;
 /** What the instance's agents use: the integrations and pages the UI shows. */
-export type Use = 'github' | 'jira' | 'projects' | 'findings' | 'brain';
+export type Use = 'github' | 'jira' | 'projects' | 'findings' | 'brain' | 'cases';
 export type AuditCategory = 'security' | 'privacy' | 'performance' | 'reliability' | 'tests' | 'code-health' | 'dependencies' | 'accessibility';
 export const AUDIT_CATEGORIES: { id: AuditCategory; name: string; skill: string; scope: string }[] = [
   { id: 'security', name: 'Security', skill: 'check-pre-deploy', scope: 'Tenant isolation, authorization, IDOR, secrets, injection, XSS, uploads (20 checks)' },
@@ -203,9 +203,51 @@ export type Sections = {
     limits: { planReview: number; verify: number; diffReview: number; runMinutes: number; taskMinutes: number; followUp: number };
     concurrency: number;
   };
+  'agents.legal-tributario': LegalSettings;
+  'agents.legal-civil': LegalSettings;
   projects: { items: Project[] };
   stacks: Record<Stack, string[]>;
 } & { [section: `agents.${string}`]: AgentSwitches };
+
+/** A legal agent's settings: the model of each role and the limits of a case. */
+export type LegalSettings = Shadow & {
+  enabled: boolean;
+  lead: ModelChoice;
+  research: ModelChoice;
+  adversary: ModelChoice;
+  reviewer: ModelChoice;
+  limits: { reviewCycles: number; runMinutes: number };
+  concurrency: number;
+};
+
+export type CaseState = 'queued' | 'running' | 'thesis' | 'approved' | 'delivered' | 'rejected' | 'failed';
+export type CaseSummary = { agent: AgentId; id: string; kind: string; title: string; state: CaseState; dryRun: boolean; createdBy: string; createdAt: string; updatedAt: string };
+export type CaseBriefing = { client: string; question: string; facts: string; goal: string; deadline: string; restrictions: string };
+export type LegalAgentInfo = {
+  id: AgentId;
+  name: string;
+  kinds: { id: string; name: string }[];
+  template: boolean;
+  enabled: boolean;
+  acervo: { generatedAt: string; catalogHash: string; norms: number } | null;
+};
+export type CitationCheck = {
+  citations: { status: 'confirmed' | 'article-not-found' | 'quote-not-found' | 'outside-acervo' | 'unattributed'; norm?: string; articles: string[]; quote?: string; line: number; detail?: string }[];
+  counts: Record<string, number>;
+  passRate: number;
+};
+export type CaseDetail = CaseSummary & {
+  briefing: CaseBriefing;
+  documents: string[];
+  decision?: { action: 'approve' | 'reject'; by: string; at: string; note: string; edited: boolean };
+  acervo?: { generatedAt: string; catalogHash: string };
+  error?: string;
+  runs: number[];
+  stages: Record<string, string | null>;
+  reviews: { findings: { severity: 'blocking' | 'minor'; text: string }[]; summary: string }[];
+  check: CitationCheck | null;
+  docx: boolean;
+};
 
 export type SettingsResponse = {
   sections: Sections;
@@ -223,7 +265,7 @@ export type SettingsResponse = {
     files: AssetFile[];
   };
   /** Why agents share the platform's user, why the firewall is off (null: they are not), and hosts refused lately. */
-  isolation: { userOff: string | null; firewallOff: string | null; blocked: HostCount[]; reached: HostCount[] };
+  isolation: { userOff: string | null; firewallOff: string | null; blocked: HostCount[]; reached: HostCount[]; modelsOnly: boolean };
 };
 
 /** A host the network proxy refused or let through, how often, and when last. */

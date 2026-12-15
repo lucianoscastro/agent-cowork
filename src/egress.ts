@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { createServer, request, type Server } from 'node:http';
 import { connect, type Socket } from 'node:net';
-import { read } from './config.ts';
+import { read, RUNTIME_HOSTS } from './config.ts';
 import { log } from './sh.ts';
 
 /**
@@ -44,8 +44,8 @@ export const recentlyBlocked = () => latest(blocked);
 /** Hosts agents reached lately, newest first: what the list is used for, and what it could leave out. */
 export const recentlyReached = () => latest(reached);
 
-function refuse(host: string): void {
-  if (note(blocked, host)) log(`network: blocked ${host}: not in General → Allowed hosts`);
+function refuse(host: string, scope: Scope): void {
+  if (note(blocked, host)) log(`network: blocked ${host}: ${scope === 'models' ? 'this call reaches only the model providers' : 'not in General → Allowed hosts'}`);
 }
 
 /** Link-local addresses, a cloud's metadata service among them (it hands out the machine's credentials): never reached. */
@@ -58,10 +58,18 @@ async function address(host: string): Promise<string> {
   return address;
 }
 
-let port = 0;
+/**
+ * all: General's list, for every agent process. models: the runtimes' hosts only, for calls that must reach nothing
+ * else (the legal agents': their only legal source is the acervo).
+ */
+export type Scope = 'all' | 'models';
+const ports: Record<Scope, number> = { all: 0, models: 0 };
 
-/** The environment that sends an agent's requests through the proxy; empty until it listens. */
-export function proxyEnv(): NodeJS.ProcessEnv {
+/** The environment that sends an agent's requests through the proxy of a scope; empty until it listens. */
+// ponytail: the scope is the proxy a call is told to use; the firewall lets the agents' user reach any loopback port,
+// so a call could still pick the other proxy by hand. A firewall rule per call (a user per scope) would close it.
+export function proxyEnv(scope: Scope = 'all'): NodeJS.ProcessEnv {
+  const port = ports[scope];
   if (!port) return {};
   const url = `http://127.0.0.1:${port}`;
   const local = 'localhost,127.0.0.1,::1';
@@ -69,18 +77,21 @@ export function proxyEnv(): NodeJS.ProcessEnv {
 }
 
 /** The proxy's address, for a browser told it on its command line (an environment variable is not read by every one). */
-export const proxyUrl = () => (port ? `http://127.0.0.1:${port}` : undefined);
+export const proxyUrl = () => (ports.all ? `http://127.0.0.1:${ports.all}` : undefined);
+
+/** The proxy a provider call goes through: the models scope when it asks for it. */
+export const networkEnv = (network?: 'models'): NodeJS.ProcessEnv => (network === 'models' ? proxyEnv('models') : {});
 
 /**
  * Starts the proxy on a free loopback port: HTTPS through CONNECT, plain HTTP forwarded. `allowed` gives the list in
  * use, read on each request (a parameter for tests).
  */
-export function startEgress(allowed: () => string[] = allowedNow): Promise<Server> {
+export function startEgress(allowed: () => string[] = allowedNow, scope: Scope = 'all'): Promise<Server> {
   const server = createServer((req, res) => {
     const url = URL.parse(req.url ?? '');
     if (!url || url.protocol !== 'http:') return void res.writeHead(400).end('Only proxy requests for http:// addresses');
     if (!allowedBy(allowed(), url.hostname)) {
-      refuse(url.hostname);
+      refuse(url.hostname, scope);
       return void res.writeHead(403, { 'content-type': 'text/plain' }).end(`agentCowork: ${url.hostname} is not an allowed host (General → Allowed hosts)`);
     }
     note(reached, url.hostname);
@@ -105,7 +116,7 @@ export function startEgress(allowed: () => string[] = allowedNow): Promise<Serve
     const targetPort = Number(target?.[2]);
     if (!target || targetPort < 1 || targetPort > 65535) return void client.end('HTTP/1.1 400 Bad Request\r\n\r\n');
     if (!allowedBy(allowed(), target[1])) {
-      refuse(target[1]);
+      refuse(target[1], scope);
       return void client.end(`HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\n\r\nagentCowork: ${target[1]} is not an allowed host (General → Allowed hosts)`);
     }
     note(reached, target[1]);
@@ -129,8 +140,8 @@ export function startEgress(allowed: () => string[] = allowedNow): Promise<Serve
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
-      port = (server.address() as { port: number }).port;
-      server.on('close', () => (port = 0));
+      ports[scope] = (server.address() as { port: number }).port;
+      server.on('close', () => (ports[scope] = 0));
       resolve(server);
     });
   });

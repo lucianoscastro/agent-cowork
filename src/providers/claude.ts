@@ -5,6 +5,7 @@ import { log } from '../sh.ts';
 import { SECRETS } from '../config.ts';
 import { TOOLS_TOKEN_ENV } from '../databases.ts';
 import { getSecret } from '../db.ts';
+import { networkEnv } from '../egress.ts';
 import { env } from '../env.ts';
 import type { ProviderRequest, ProviderResult } from './index.ts';
 import { authMethod } from './index.ts';
@@ -20,7 +21,7 @@ const READ_ONLY_TOOLS = ['Read', 'Glob', 'Grep', ...READ_ONLY_SHELL.map((c) => `
 const READ_ONLY_HINT =
   'Read-only shell: cd, ls, wc, read-only git commands (diff, log, show, status, ls-files, rev-parse, blame) and simple readers (cat, head, grep) inside the checkout. Paths outside it, find, and anything that writes, installs or reaches the network are denied. Prefer the Read, Grep and Glob tools.';
 /** Never readable by the model: process environments (the runtime's own credential) and the platform's data. */
-const NO_READ = () => ['/proc', env.paths.auth, env.paths.db, env.backupsDir].map((dir) => `Read(/${dir}/**)`);
+const NO_READ = () => ['/proc', env.paths.auth, env.paths.db, env.paths.cases, env.backupsDir].map((dir) => `Read(/${dir}/**)`);
 // The container is the sandbox for write mode: the agent needs a shell to build and test.
 const WRITE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash', 'Skill', 'Task', 'Agent'];
 
@@ -108,6 +109,7 @@ export async function runClaude<T>(req: ProviderRequest): Promise<ProviderResult
       ...credentials(),
       CLAUDE_CONFIG_DIR: await claudeConfigDir(req.home!),
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      ...networkEnv(req.network),
       ...(req.tools ? { [TOOLS_TOKEN_ENV]: req.tools.token } : {}),
     },
     home: req.home!,

@@ -182,7 +182,7 @@ export function prepareIsolation(): void {
       log(`isolation: ${what}: ${(err as Error).message}`);
     }
   };
-  for (const dir of [env.paths.db, env.paths.logs, env.paths.brain, env.backupsDir]) {
+  for (const dir of [env.paths.db, env.paths.logs, env.paths.brain, env.paths.cases, env.backupsDir]) {
     attempt(`closing ${dir}`, () => {
       const mode = lstatSync(dir).mode & 0o7777;
       if (mode & 0o007) chmodSync(dir, mode & 0o7770);

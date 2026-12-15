@@ -93,6 +93,12 @@ time, td.num, .num, .check-time, .tile-value { font-variant-numeric: tabular-num
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
 .subcard { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; }
 .grid.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.grid.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+/* A legal document to read: the measure and leading of prose, not of a dashboard. */
+.doc { max-width: 78ch; line-height: 1.6; overflow-wrap: anywhere; }
+.doc h3, .doc h4, .doc h5, .doc h6 { margin: 18px 0 6px; }
+.doc p, .doc ul { margin: 0 0 10px; }
+.doc blockquote { margin: 0 0 10px; padding-left: 14px; border-left: 2px solid var(--line); color: var(--muted); }
 .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .row.pager { align-items: center; justify-content: flex-end; margin-top: 12px; }
 .row.wrap { align-items: center; }

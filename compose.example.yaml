@@ -37,6 +37,21 @@ services:
       - ./backups/company-a:/backups # daily backups of db, auth and brains
       - ./brain/company-a:/data/brain # project brains: Markdown vaults, open them in Obsidian (owned by uid 1000)
 
+  # A law firm with the legal agents (docs/legal.md): AGENTS=legal-tributario (or legal, for every area) in its env
+  # file, each area's acervo mounted read-only at /acervo/<area>, and the cases (client data) in a volume of their own.
+  firm-a:
+    <<: *agent
+    env_file: env/firm-a.env # AGENTS=legal-tributario, besides the admin login, secret key and instance name
+    ports: ['127.0.0.1:8083:8080']
+    volumes:
+      - firm-a-db:/data/db
+      - firm-a-work:/data/work
+      - firm-a-auth:/data/auth
+      - firm-a-logs:/data/logs
+      - firm-a-cases:/data/cases # the cases: briefings, the client's documents, every stage and the deliverables (back it up)
+      - ./backups/firm-a:/backups
+      - ./acervo/tributario:/acervo/tributario:ro # built by the acervo pipeline; update it there and restart
+
   company-b:
     <<: *agent
     env_file: env/company-b.env
@@ -58,3 +73,8 @@ volumes:
   company-b-work:
   company-b-auth:
   company-b-logs:
+  firm-a-db:
+  firm-a-work:
+  firm-a-auth:
+  firm-a-logs:
+  firm-a-cases:
