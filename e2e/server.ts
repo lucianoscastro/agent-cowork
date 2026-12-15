@@ -14,6 +14,8 @@ Object.assign(process.env, {
   ADMIN_USERNAME: ADMIN.username,
   ADMIN_PASSWORD: ADMIN.password,
   AGENTCOWORK_SECRET_KEY: 'e2e-secret-key-0123456789',
+  // The software agents: the smoke tests open their pages. Without AGENTS an instance has none.
+  AGENTS: 'dev',
 });
 const cleanup = () => rmSync(dir, { recursive: true, force: true });
 process.on('exit', cleanup);
