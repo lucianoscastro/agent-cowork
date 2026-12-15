@@ -269,17 +269,6 @@ export function duration(start: string, end: string | null): string {
 export const formatTokens = (n: number | undefined) =>
   !n ? '—' : n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 
-export const AGENT_NAMES = { approver: 'Approver', dependabot: 'Dependabot', pm: 'Product Manager', developer: 'Developer', auditor: 'Auditor', sentinel: 'Sentinel', documenter: 'Documenter' } as const;
-/** One line per agent: what it does, for cards and headers. */
-export const AGENT_SUMMARY = {
-  approver: 'Reviews PRs that request your review directly; approves when there is nothing to suggest.',
-  dependabot: 'Merges green patch and minor Dependabot PRs; sends the rest to a person.',
-  pm: 'Turns agent-spec Jira cards into spec, design and task documents attached to the card, then hands them to the Developer; agent-discovery cards get a discovery with prototypes for approval.',
-  developer: 'Turns agent-ready Jira cards into verified PRs and keeps them green until they close.',
-  auditor: 'Audits each repository by category (security, privacy, performance…) when its code moves.',
-  sentinel: "Runs each test environment's end-to-end suite, reproduces real failures and files them as bugs.",
-  documenter: "Documents each repository's architecture, business rules and flows, with diagrams, as a pull request.",
-} as const;
 export const PROVIDER_NAMES ={ claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity (agy)' } as const;
 
 export const PAGE_SIZE = 10;

@@ -1,17 +1,8 @@
 import { lstat, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { brainContext } from '../brain.ts';
-import { outputLanguage, projectOf, projectRepos, read } from '../config.ts';
-import { Items, MAX_ATTEMPTS } from '../db.ts';
-import { gh } from '../integrations/github.ts';
-import { NO_FOLLOW, readAgentFile } from '../isolation.ts';
-import { notify } from '../notify.ts';
-import { runProvider } from '../providers/index.ts';
-import { type Run, type RunEnd, withRun } from '../runs.ts';
-import { checkout, fetchBranches, forEachLimit, log, pushBranch, removeCheckout, renderPrompt, run as sh } from '../sh.ts';
 import { checkDiff, refusedPush } from './diff-policy.ts';
 import { foreignCommits } from './developer.ts';
-import { takeForce } from './status.ts';
+import { brainContext, checkout, fetchBranches, forEachLimit, gh, Items, log, MAX_ATTEMPTS, NO_FOLLOW, notify, outputLanguage, projectOf, projectRepos, pushBranch, read, readAgentFile, removeCheckout, renderPrompt, type Run, run as sh, type RunEnd, runProvider, takeForce, withRun } from '../../core.ts';
 
 const DAY_MS = 86_400_000;
 const BRANCH = 'ai/docs';

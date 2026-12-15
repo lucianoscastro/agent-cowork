@@ -3,13 +3,13 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { decide } from '../src/agents/approver.ts';
-import { instanceUses, parseAgents } from '../src/agents/status.ts';
-import { checksState, parseBump, parseBumps, updateType } from '../src/agents/dependabot.ts';
-import { checkpointRef, clearCheckpoints, fromSpec, parseChecks, parseTasks, resumeBuild, reviewPasses, saveCheckpoint, specBrief, taskBrief, taskFingerprints, unproven, validPromotion } from '../src/agents/developer.ts';
-import { approvalOf, lintSpec, offline, planSubtasks, save as saveSpec } from '../src/agents/pm.ts';
-import { pendingWork, type PrSnapshot } from '../src/agents/pr-follow-up.ts';
-import { type Audit, CATEGORIES, findingKey, needsHuman, renderReport, severityCounts, verdictLabel } from '../src/agents/auditor.ts';
+import { decide } from '../src/agents/dev/approver.ts';
+import { instanceUses, manifest, parseAgents } from '../src/registry.ts';
+import { checksState, parseBump, parseBumps, updateType } from '../src/agents/dev/dependabot.ts';
+import { checkpointRef, clearCheckpoints, fromSpec, parseChecks, parseTasks, resumeBuild, reviewPasses, saveCheckpoint, specBrief, taskBrief, taskFingerprints, unproven, validPromotion } from '../src/agents/dev/developer.ts';
+import { approvalOf, lintSpec, offline, planSubtasks, save as saveSpec } from '../src/agents/dev/pm.ts';
+import { pendingWork, type PrSnapshot } from '../src/agents/dev/pr-follow-up.ts';
+import { type Audit, CATEGORIES, findingKey, needsHuman, renderReport, severityCounts, verdictLabel } from '../src/agents/dev/auditor.ts';
 import { asset } from '../src/assets.ts';
 import { dbSecretName, outputLanguage, parseTestVars, projectRepos, read, readyFromTrigger, readyStatus, SECRETS, triggerLabel, validateProjects, verifyCommands, write } from '../src/config.ts';
 import { connectionUrl, databasesPrompt, grantDatabases, mongoRefusal, redact, splitBatches, sqlRefusal, transactionControl } from '../src/databases.ts';
@@ -24,10 +24,10 @@ import { jwtClaims } from '../src/providers/account.ts';
 import { lastWords, parseLoginOutput, submitLoginCode, withProfileScope } from '../src/providers/login.ts';
 import { liveOutput, parseTranscriptLine } from '../src/live.ts';
 import { outcomesByModel, runsUsage, usageSummary } from '../src/usage.ts';
-import { describeChanges, flattenSecrets, sanitizeHar, testSource } from '../src/agents/sentinel.ts';
-import { detectSuite, envRefs, isolate, parseCucumberJson, parseJunit, parsePlaywrightJson, testLabel } from '../src/agents/suite.ts';
+import { describeChanges, flattenSecrets, sanitizeHar, testSource } from '../src/agents/dev/sentinel.ts';
+import { detectSuite, envRefs, isolate, parseCucumberJson, parseJunit, parsePlaywrightJson, testLabel } from '../src/agents/dev/suite.ts';
 import { getRun, type Run, withRun, worklog } from '../src/runs.ts';
-import { runVerify } from '../src/agents/verify.ts';
+import { runVerify } from '../src/agents/dev/verify.ts';
 import { forEachLimit, maskSecrets, renderPrompt, run as sh, safeEnv, untrusted, withLock } from '../src/sh.ts';
 
 const KEY = 'test-secret-key-0123456789';
@@ -497,7 +497,7 @@ test('usage: model calls are summed per run, agent, model and day', async () => 
     assert.equal(runsUsage([run.id]).get(run.id), 2150);
     return { status: 'done' };
   });
-  const summary = usageSummary();
+  const summary = usageSummary(['developer']);
   assert.ok(summary.totals.today.input >= 1300);
   assert.ok(summary.byModel.some((m) => m.provider === 'claude' && m.model === 'opus' && m.cache >= 600));
   assert.ok(summary.byAgent.some((a) => a.agent === 'approver' && a.calls >= 2));
@@ -521,7 +521,7 @@ test('usage outcomes: per model, the cards it worked, merged and closed, and tok
   items.done('OUT-2', { closed: ['https://github.com/acme/shop/pull/3: closed'] });
   items.watch('OUT-3', { prs: [{ url: 'https://github.com/acme/shop/pull/4' }] });
   assert.deepEqual(
-    outcomesByModel()
+    outcomesByModel('developer')
       .filter((r) => r.model.startsWith('out-'))
       .map((r) => ({ ...r })),
     [
@@ -811,7 +811,7 @@ test('actionsLinks finds run and job links once', async () => {
 });
 
 test('approvers counts people, not agentCowork approvals', async () => {
-  const { approvers } = await import('../src/agents/dependabot.ts');
+  const { approvers } = await import('../src/agents/dev/dependabot.ts');
   const review = (login: string, state: string, body = '', submittedAt = '2026-01-02T00:00:00Z', authorAssociation = 'MEMBER') => ({ author: { login }, authorAssociation, state, body, submittedAt });
   const commits = [{ committedDate: '2026-01-01T00:00:00Z' }];
   assert.deepEqual(
@@ -834,7 +834,7 @@ test('a restart closes running runs and puts an interrupted Developer card back 
   // A PR follow-up interrupted by the restart: its card keeps watching the PR.
   new Items('developer', false).watch('ABC-8', { project: 'Shop', prs: [] });
   add.run('developer', 'ABC-8', 'Shop · PR follow-up');
-  closeOrphanRuns();
+  closeOrphanRuns((agent, run) => manifest(agent).onRestart?.(run));
   assert.equal((sql().prepare("SELECT count(*) n FROM runs WHERE status = 'running'").get() as { n: number }).n, 0);
   const item = new Items('developer', false).get('ABC-9');
   assert.equal(item?.status, 'waiting');
@@ -862,7 +862,7 @@ test('freeBranch releases a card branch held by an abandoned worktree', async ()
 });
 
 test('fixBranch reads the Dependabot branch from the record of the card, by card key', async () => {
-  const { fixBranch } = await import('../src/agents/dependabot.ts');
+  const { fixBranch } = await import('../src/agents/dev/dependabot.ts');
   new Items('dependabot', false).done('card:https://github.com/acme/shop/pull/7', { key: 'ABC-7', url: 'x', repo: 'acme/shop', branch: 'dependabot/npm_and_yarn/antd-6.7.0' });
   assert.deepEqual(fixBranch('ABC-7'), { repo: 'acme/shop', branch: 'dependabot/npm_and_yarn/antd-6.7.0' });
   assert.equal(fixBranch('ABC-6'), undefined);
@@ -926,7 +926,7 @@ test('notify posts a generic JSON to the stored webhook, only for enabled events
 });
 
 test('documenter: only the docs folder survives, and the folder must stay inside the repository', async () => {
-  const { changedPaths, outsideFolder } = await import('../src/agents/documenter.ts');
+  const { changedPaths, outsideFolder } = await import('../src/agents/dev/documenter.ts');
   const porcelain = [' M .agents/00-INDEX.md', '?? .agents/domains/domain-billing.md', ' M src/app.ts', 'R  old.md -> .agents-old/x.md', '?? .agentsX/y.md'].join('\n');
   const paths = changedPaths(porcelain);
   assert.deepEqual(paths, ['.agents/00-INDEX.md', '.agents/domains/domain-billing.md', 'src/app.ts', '.agents-old/x.md', '.agentsX/y.md']);
@@ -1044,7 +1044,7 @@ test('repoGuide: every prompt lists what each checkout tells its agents; a link 
 
 test('completeIndex: the docs index names every file of the folder; the next run describes what the platform listed', async () => {
   const { mkdtemp, mkdir, readFile, symlink, writeFile } = await import('node:fs/promises');
-  const { completeIndex } = await import('../src/agents/documenter.ts');
+  const { completeIndex } = await import('../src/agents/dev/documenter.ts');
   const dir = await mkdtemp(join(tmpdir(), 'docs-'));
   const docs = join(dir, '.agents');
   await mkdir(join(docs, 'roles'), { recursive: true });
@@ -1079,7 +1079,7 @@ test('completeIndex: the docs index names every file of the folder; the next run
 });
 
 test("PR outcome: people's own commits and what they wrote after the last follow-up are the lesson, not merges or the agent", async () => {
-  const { peopleCommits, saidSince } = await import('../src/agents/pr-follow-up.ts');
+  const { peopleCommits, saidSince } = await import('../src/agents/dev/pr-follow-up.ts');
   const { BOT_MARK } = await import('../src/integrations/jira.ts');
   const commit = (sha: string, email: string, parents = 1) => ({ sha, parents: Array(parents).fill({}), commit: { message: sha, author: { name: sha, email } } });
   const lint = commit('d', '41898282+github-actions[bot]@users.noreply.github.com');
@@ -1099,7 +1099,7 @@ test("PR outcome: people's own commits and what they wrote after the last follow
 });
 
 test("approver: only people's replies to its own findings, newer than its latest review", async () => {
-  const { findingReplies } = await import('../src/agents/approver.ts');
+  const { findingReplies } = await import('../src/agents/dev/approver.ts');
   const reviews = [
     { id: 10, body: 'Risky.\n\n---\n🤖 Automated review by agentCowork', submitted_at: '2026-01-02' },
     { id: 11, body: 'LGTM', submitted_at: '2026-01-03' },
@@ -1123,7 +1123,7 @@ test("approver: only people's replies to its own findings, newer than its latest
 });
 
 test('developer: two reviewers pass only when each passes, every finding kept; a missing one means the defaults', async () => {
-  const { mergeReviews } = await import('../src/agents/developer.ts');
+  const { mergeReviews } = await import('../src/agents/dev/developer.ts');
   const ok = { verdict: 'approve' as const, findings: [{ severity: 'minor' as const, where: 'a', body: 'nit' }], summary: 'Fine.' };
   const no = { verdict: 'changes' as const, findings: [{ severity: 'major' as const, where: 'b', body: '[second reviewer] bug' }], summary: 'Bug.' };
   assert.deepEqual(mergeReviews([ok]), ok);
@@ -1814,7 +1814,7 @@ test("the platform's git ignores a checkout's hooks and gets the GitHub token on
 });
 
 test('platform checks: CI and credential-shaped lines stop a push; the rest goes to the reviewer', async () => {
-  const { checkDiff } = await import('../src/agents/diff-policy.ts');
+  const { checkDiff } = await import('../src/agents/dev/diff-policy.ts');
   const repo = mkdtempSync(join(tmpdir(), 'acw-diff-'));
   const git = (...args: string[]) => sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo });
   const put = (path: string, text: string) => {
@@ -1880,7 +1880,7 @@ test('each Claude call gets a fresh config directory holding only the platform i
 });
 
 test('platform checks read the change as git has it, whatever names, lines or attributes an agent chose', async () => {
-  const { checkDiff } = await import('../src/agents/diff-policy.ts');
+  const { checkDiff } = await import('../src/agents/dev/diff-policy.ts');
   const repo = mkdtempSync(join(tmpdir(), 'acw-diff-odd-'));
   const git = (...args: string[]) => sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo });
   const put = (path: string, text: string) => {
@@ -1954,7 +1954,7 @@ test("the platform's fetch and push holding the token never read a checkout's co
 });
 
 test('the prompt of a PR thread holds only what the repository’s people and apps wrote', async () => {
-  const { describeWork } = await import('../src/agents/pr-follow-up.ts');
+  const { describeWork } = await import('../src/agents/dev/pr-follow-up.ts');
   const { BOT_MARK } = await import('../src/integrations/jira.ts');
   const note = (databaseId: number, body: string, authorAssociation: string) => ({ databaseId, body, createdAt: '2026-01-02', url: '', authorAssociation, author: { login: `u${databaseId}`, __typename: 'User' } });
   const pending = {
@@ -2088,7 +2088,7 @@ test('shared folders: the agents\' group gets folders (setgid) and files, once',
 });
 
 test('dependabot: every conflicting PR is rebased once per commit, and goes to a person when Dependabot does not', async () => {
-  const { resolveConflict } = await import('../src/agents/dependabot.ts');
+  const { resolveConflict } = await import('../src/agents/dev/dependabot.ts');
   const items = new Items('dependabot', true);
   const pr = { number: 7, url: 'https://github.com/o/r/pull/7', title: 'Bump x from 1.0.0 to 2.0.0', body: '', headRefOid: 'abc123', headRefName: 'dependabot/npm_and_yarn/x-2.0.0', baseRefName: 'main', createdAt: '2026-01-01T00:00:00Z', statusCheckRollup: [], mergeable: 'CONFLICTING' as const };
   const key = `${pr.url}@${pr.headRefOid}`;

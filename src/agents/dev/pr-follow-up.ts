@@ -1,18 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { outputLanguage, type Project, read, repoFolder, verifyCommands } from '../config.ts';
-import type { Item, Items } from '../db.ts';
-import { env } from '../env.ts';
-import { gh, ghJson, PEOPLE } from '../integrations/github.ts';
-import * as jira from '../integrations/jira.ts';
-import { BOT_MARK } from '../integrations/jira.ts';
-import { brainContext, learning } from '../brain.ts';
-import { runProvider } from '../providers/index.ts';
-import { withRun, type Run, type RunEnd } from '../runs.ts';
-import { checkout, fetchBranches, log, pushBranch, removeCheckout, renderPrompt, run as sh, untrusted } from '../sh.ts';
 import { checkDiff, refusedPush } from './diff-policy.ts';
 import { BUILD_SCHEMA, type Built, describeRepo, NeedsInput, type RepoCheckout, verifyWithFixes } from './developer.ts';
+import { BOT_MARK, brainContext, checkout, env, fetchBranches, gh, ghJson, type Item, type Items, jira, learning, log, outputLanguage, PEOPLE, type Project, pushBranch, read, removeCheckout, renderPrompt, repoFolder, type Run, run as sh, type RunEnd, runProvider, untrusted, verifyCommands, withRun } from '../../core.ts';
 
 /** A PR the developer opened and follows until it is merged or closed. */
 export type WatchedPr = { repo: string; url: string; number: number; branch: string; base: string };

@@ -1,5 +1,6 @@
 import { api, type Overview, type SettingsResponse } from '../api';
-import { AGENT_NAMES, Badge, Button, Card, duration, Empty, Loading, Mark, needsAttention, reasonText, RunStatus, Time, type Tone, useFetch } from '../ui';
+import { Badge, Button, Card, duration, Empty, Loading, Mark, needsAttention, reasonText, RunStatus, Time, type Tone, useFetch } from '../ui';
+import { AGENT_NAMES } from '../agents';
 import { useT } from '../i18n';
 import { type Accounts, type Limits, LimitsCard } from './Usage';
 

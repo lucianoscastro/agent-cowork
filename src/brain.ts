@@ -192,6 +192,10 @@ const oneLine = (text: string) => {
 const describe = (text: string) =>
   oneLine(/^---\n[\s\S]*?^description:\s*["']?(.+?)["']?\s*$/m.exec(text)?.[1] ?? text.split('\n').find((l) => l.trim() && !/^(#|---|\w+:)/.test(l.trim())) ?? '');
 
+let docsFolders: () => string[] = () => [];
+/** Docs folders an agent family keeps in repositories (the Documenter's), listed with `.agents/` in every prompt. */
+export const setRepoDocsFolders = (fn: () => string[]) => void (docsFolders = fn);
+
 /**
  * What each checked-out repository tells its agents, found in the checkout itself: its instruction files, its docs
  * folders (the Documenter's and `.agents/`) with their index, and its specialist roles (`<docs>/roles/*.md`, and the
@@ -199,7 +203,7 @@ const describe = (text: string) =>
  * so no agent depends on an AGENTS.md that names each file. Exported for tests.
  */
 export async function repoGuide({ cwd, dirs }: Checkouts): Promise<string> {
-  const folders = [...new Set([read('agents.documenter').folder, '.agents'])];
+  const folders = [...new Set([...docsFolders(), '.agents'])];
   const blocks: string[] = [];
   for (const dir of dirs) {
     const root = relative(cwd, dir);

@@ -1,25 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type ModelChoice, outputLanguage, type Project, type ProviderId, read, repoFolder, type Reviewer, type Settings, verifyCommands } from '../config.ts';
-import { Items, MAX_ATTEMPTS } from '../db.ts';
-import { env } from '../env.ts';
-import { actionsLinks, failedLogTail, gh, ghJson } from '../integrations/github.ts';
-import * as jira from '../integrations/jira.ts';
-import { agentDir, readAgentFile } from '../isolation.ts';
-import { playwrightConfig } from '../providers/browser.ts';
-import { runProvider, type Subagent, TOOL_RUNTIMES, toolsStatus } from '../providers/index.ts';
-import { withRun, type Run, type RunEnd } from '../runs.ts';
-import { type Checkout, checkout, fetchBranches, forEachLimit, log, pushBranch, removeCheckout, renderPrompt, run as sh, untrusted } from '../sh.ts';
 import { checkDiff, checksSection, refusedPush } from './diff-policy.ts';
 import { fixBranch } from './dependabot.ts';
 import { followUpTasks, type WatchedPr } from './pr-follow-up.ts';
 import { runVerify } from './verify.ts';
-import { notify } from '../notify.ts';
-import { brainContext, learning } from '../brain.ts';
-import { wake } from '../scheduler.ts';
-import { agentStatus } from './status.ts';
-import { databasesPrompt, grantDatabases, type ToolServer } from '../databases.ts';
+import { actionsLinks, agentDir, agentStatus, brainContext, type Checkout, checkout, databasesPrompt, env, failedLogTail, fetchBranches, forEachLimit, gh, ghJson, grantDatabases, Items, jira, learning, log, MAX_ATTEMPTS, type ModelChoice, notify, outputLanguage, playwrightConfig, type Project, type ProviderId, pushBranch, read, readAgentFile, removeCheckout, renderPrompt, repoFolder, type Reviewer, type Run, run as sh, type RunEnd, runProvider, type Settings, type Subagent, TOOL_RUNTIMES, type ToolServer, toolsStatus, untrusted, verifyCommands, wake, withRun } from '../../core.ts';
 
 /** Failed CI logs linked from the card, for the project's repositories only (at most 3): agents plan without network access. */
 async function ciLogs(text: string, repos: string[]): Promise<string> {
@@ -204,7 +190,7 @@ async function handle(items: Items, key: string, project: Project, dryRun: boole
 }
 
 /**
- * A closed card built again for the golden set (src/golden.ts), always in dry run: from the commit its first build
+ * A closed card built again for the golden set (golden.ts), always in dry run: from the commit its first build
  * started from, with only what the card said before any build (no comments, no plan attached, no brain), on its own
  * branch and without checkpoints, and with the settings given (the models). `evaluate` scores the build before the
  * checkouts go.

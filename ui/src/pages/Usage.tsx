@@ -1,7 +1,8 @@
 import { type AccountInfo, type AgentId } from '../api';
 import { api } from '../api';
 import { type T, useLocale, useT } from '../i18n';
-import { AGENT_NAMES, Badge, Button, Card, Empty, formatTokens, Loading, Message, PageHeader, PROVIDER_NAMES, Time, useAction, useFetch } from '../ui';
+import { Badge, Button, Card, Empty, formatTokens, Loading, Message, PageHeader, PROVIDER_NAMES, Time, useAction, useFetch } from '../ui';
+import { AGENT_NAMES } from '../agents';
 
 type Row = { calls: number; runs: number; input: number; cache: number; output: number };
 type Summary = {

@@ -2,7 +2,7 @@
  * The golden set: closed cards whose pull requests were merged, built again in dry run on the models given, to compare
  * models and prompts on work whose outcome is known. Inside the container:
  *
- *   agentcowork-entrypoint node src/golden.ts KEY-1 KEY-2 [--model <lead model>] [--plan-model <model>] [--settings <json>]
+ *   agentcowork-entrypoint node src/agents/dev/golden.ts KEY-1 KEY-2 [--model <lead model>] [--plan-model <model>] [--settings <json>]
  *
  * `--settings` is any part of the Developer's settings, e.g. its reviewers on another provider. Calls never fall back to
  * another provider: one that switched would mix the comparison (a provider out of quota fails its card instead). Run
@@ -15,20 +15,11 @@
  * (see Replay). It is scored by running the tests its merged pull requests added or changed against what the agent
  * built, with the repository's must-pass commands. Nothing reaches Jira or GitHub; the runs show up as dry runs.
  */
-import { replayCard, type RepoCheckout } from './agents/developer.ts';
-import { TEST_FILE } from './agents/diff-policy.ts';
-import type { WatchedPr } from './agents/pr-follow-up.ts';
-import { runVerify } from './agents/verify.ts';
-import { read } from './config.ts';
-import { Items, openDb } from './db.ts';
-import { startEgress } from './egress.ts';
-import { assertBootstrap, env } from './env.ts';
-import { applyGithubEnv, ghJson } from './integrations/github.ts';
-import { prepareIsolation } from './isolation.ts';
-import { noFallback, prepareRuntimeHomes } from './providers/index.ts';
-import { getRun, type Run, withRun } from './runs.ts';
-import { run as sh } from './sh.ts';
-import { runsUsage } from './usage.ts';
+import { replayCard, type RepoCheckout } from './developer.ts';
+import { TEST_FILE } from './diff-policy.ts';
+import type { WatchedPr } from './pr-follow-up.ts';
+import { runVerify } from './verify.ts';
+import { applyGithubEnv, assertBootstrap, env, getRun, ghJson, Items, noFallback, openDb, prepareIsolation, prepareRuntimeHomes, read, type Run, run as sh, runsUsage, startEgress, withRun } from '../../core.ts';
 
 const args = process.argv.slice(2);
 const option = (name: string) => {
@@ -36,14 +27,14 @@ const option = (name: string) => {
   return i < 0 ? undefined : args.splice(i, 2)[1];
 };
 if (process.getuid?.() === 0) {
-  console.error('Run it through the entrypoint: docker exec <container> agentcowork-entrypoint node src/golden.ts …');
+  console.error('Run it through the entrypoint: docker exec <container> agentcowork-entrypoint node src/agents/dev/golden.ts …');
   process.exit(2);
 }
 const model = option('--model');
 const planModel = option('--plan-model');
 const extra = JSON.parse(option('--settings') ?? '{}') as Record<string, unknown>;
 if (!args.length) {
-  console.error('Usage: node src/golden.ts KEY... [--model <lead model>] [--plan-model <model>] [--settings <json>]');
+  console.error('Usage: node src/agents/dev/golden.ts KEY... [--model <lead model>] [--plan-model <model>] [--settings <json>]');
   process.exit(2);
 }
 

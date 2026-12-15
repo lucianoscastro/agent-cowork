@@ -3,9 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
-import { AGENTS, agentStatus, forceAgent, instanceUses } from './agents/status.ts';
 import { asset, type AssetSource, DEFAULTS_DIR } from './assets.ts';
-import { type AgentId, dbSecretName, DEFAULTS, envSecretName, PROVIDERS, type Project, type ProviderId, read, SECRETS, type SectionKey, parseTestVars, validateProjects, write } from './config.ts';
+import { type AgentId, agentSettings, dbSecretName, DEFAULTS, envSecretName, isSection, type Project, PROVIDERS, type ProviderId, read, SECRETS, type SectionKey, parseTestVars, validateProjects, write } from './config.ts';
 import { brainDir, brainSlug, deleteNote, listNotes, looksSecret, putNote, validNotePath } from './brain.ts';
 import { safeEqual, signSession, verifySession } from './crypto.ts';
 import { databaseUrl, probeDatabase } from './databases.ts';
@@ -15,10 +14,10 @@ import { env } from './env.ts';
 import { applyGithubEnv, testGithub } from './integrations/github.ts';
 import { isolationOff } from './isolation.ts';
 import { checkBoard, jiraStatus, testJira } from './integrations/jira.ts';
+import { type Ctx, HttpError, projectRepo, requiredText, route, routes, savedProject } from './http.ts';
+import { AGENTS, agentStatus, familyRoutes, instanceManifests, instanceUses, manifest } from './registry.ts';
+import { forceAgent } from './wake.ts';
 import { providerStatus } from './providers/index.ts';
-import { auditDetail, createFindingCard, findingsOverview } from './agents/auditor.ts';
-import { createExplorationCard } from './agents/sentinel.ts';
-import { resolveSuite } from './agents/suite.ts';
 import { liveOutput } from './live.ts';
 import { sendTest } from './notify.ts';
 import { runsUsage, usageSummary } from './usage.ts';
@@ -56,19 +55,6 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; user: string; body: () => Promise<unknown> };
-type Handler = (ctx: Ctx, params: string[]) => unknown | Promise<unknown>;
-const routes: { method: string; pattern: RegExp; handler: Handler }[] = [];
-const route = (method: string, path: string, handler: Handler) =>
-  routes.push({ method, pattern: new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`), handler });
 
 const loginAttempts = new Map<string, number[]>();
 
@@ -108,10 +94,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-const str = (v: unknown, name: string): string => {
-  if (typeof v !== 'string' || !v.trim()) throw new HttpError(400, `${name} is required`);
-  return v.trim();
-};
+const str = requiredText;
 const agentParam = (v: string): AgentId => {
   if (!AGENTS.includes(v as AgentId)) throw new HttpError(404, 'Unknown agent');
   return v as AgentId;
@@ -158,7 +141,7 @@ route('GET', '/api/overview', () => {
   const inbox = inboxItems();
   return {
     instance: env.instanceName,
-    live: AGENTS.filter((id) => read(`agents.${id}`).dryRun === false),
+    live: AGENTS.filter((id) => agentSettings(id).dryRun === false),
     agents: AGENTS.map((id) => ({ id, ...agentStatus(id), polling: isPolling(id), lastPoll: lastPoll[id] ?? null, lastError: lastError[id] ?? null })),
     uses: instanceUses(),
     running: listRuns({ status: 'running', limit: 50 }),
@@ -169,7 +152,8 @@ route('GET', '/api/overview', () => {
 });
 
 route('GET', '/api/settings', () => ({
-  sections: Object.fromEntries((Object.keys(DEFAULTS) as SectionKey[]).map((k) => [k, read(k)])),
+  // The core's sections and those of the instance's agents.
+  sections: Object.fromEntries([...Object.keys(DEFAULTS), ...AGENTS.map((a) => `agents.${a}`)].map((k) => [k, read(k as SectionKey)])),
   secrets: Object.fromEntries([...ALLOWED_SECRETS].map((name) => [name, secretNames().includes(name)])),
   testVars: Object.fromEntries(read('projects').items.map((p) => [p.name, Object.fromEntries(Object.values(p.repos).map((r) => [r.repo, testVarNames(p.name, r.repo)]))])),
   // Whether each database's password is stored (never the password).
@@ -185,7 +169,8 @@ route('GET', '/api/settings', () => ({
 }));
 
 route('PUT', '/api/settings/:section', async ({ body, user }, [section]) => {
-  if (!(section in DEFAULTS)) throw new HttpError(404, 'Unknown section');
+  // An agent the instance does not list has no settings here.
+  if (!isSection(section) || (section.startsWith('agents.') && !AGENTS.includes(section.slice(7)))) throw new HttpError(404, 'Unknown section');
   try {
     const saved = write(section as SectionKey, await body());
     audit(user, 'settings.update', section);
@@ -220,12 +205,6 @@ route('PUT', '/api/secrets/:name', async ({ body, user }, [name]) => {
   return { ok: true };
 });
 
-/** A saved project, for its test environment routes. */
-const savedProject = (name: unknown) => {
-  const project = read('projects').items.find((pr) => pr.name === name);
-  if (!project) throw new HttpError(400, 'Save the project first');
-  return project;
-};
 /** The names of a repository's stored test variables (never their values). */
 const testVarNames = (project: string, repo: string) => {
   try {
@@ -235,21 +214,6 @@ const testVarNames = (project: string, repo: string) => {
   }
 };
 /** A repository of a saved project: only the project's own repositories are read or get variables. */
-const projectRepo = (project: Project, repo: unknown) => {
-  const found = Object.values(project.repos).find((r) => r.repo === repo);
-  if (!found) throw new HttpError(400, 'Save the project with this repository first');
-  return found.repo;
-};
-
-/** The suite a repository of a saved project would run now (read-only, through the GitHub API): the same resolution every run does. */
-route('POST', '/api/projects/detect-suite', async ({ body }) => {
-  const b = (await body()) as { project?: unknown; repo?: unknown; branch?: unknown };
-  const project = savedProject(b.project);
-  const repo = projectRepo(project, b.repo);
-  applyGithubEnv();
-  return resolveSuite(project, repo, typeof b.branch === 'string' ? b.branch.slice(0, 200) : undefined);
-});
-
 /** A project file: the saved settings only; its secrets (test variables, database passwords) and brain stay here. */
 const PROJECT_FILE = 'agentcowork-project-v1';
 route('GET', '/api/projects/export', ({ url, res }) => {
@@ -366,7 +330,7 @@ route('POST', '/api/test/jira/board', async ({ body }) => {
   const status = jiraStatus();
   if (!status.ready) return { checks: [{ label: 'Jira', ok: false, detail: status.reason }] };
   try {
-    return { checks: await checkBoard(boardId) };
+    return { checks: await checkBoard(boardId, instanceManifests().flatMap((m) => m.jira?.() ?? [])) };
   } catch (err) {
     return { checks: [{ label: 'Board', ok: false, detail: (err as Error).message.slice(0, 300) }] };
   }
@@ -409,9 +373,8 @@ route('DELETE', '/api/providers/:id/account', ({ user }, [id]) => {
 
 route('POST', '/api/agents/:id/run-now', ({ user }, [id]) => {
   const agent = agentParam(id);
-  // Run now redoes the agent's work, including what it already handled. Not the Developer: redoing a card
-  // would open a second branch and PR for it, so Run now only makes it look for cards now.
-  if (agent !== 'developer') forceAgent(agent);
+  // Run now redoes the agent's work, including what it already handled, unless its manifest says it only looks now.
+  if (manifest(agent).runNowForces !== false) forceAgent(agent);
   wake(agent);
   audit(user, 'agent.run-now', id);
   return { ok: true };
@@ -440,7 +403,7 @@ route('GET', '/api/runs/:id', (_c, [id]) => {
   return { ...found, tokens: usage ?? 0 };
 });
 route('GET', '/api/usage', () => ({
-  ...usageSummary(),
+  ...usageSummary(instanceManifests().filter((m) => m.cardOutcomes).map((m) => m.id)),
   limits: Object.fromEntries(PROVIDERS.map((id) => [id, readLimits(id) ?? null])),
   accounts: Object.fromEntries(PROVIDERS.map((id) => [id, accountInfo(id) ?? null])),
 }));
@@ -491,27 +454,15 @@ route('POST', '/api/inbox/retry', async ({ body, user }) => {
   const items = new Items(agent, b.dryRun === true);
   const key = str(b.key, 'key');
   const item = items.get(key);
-  // A parked PR follow-up resumes with a fresh round count; a Developer or Product Manager card (waiting for an answer, or failed)
-  // runs again on the next poll: forgetting it would drop it, as its Jira status (Blocked, In Progress) no longer
-  // matches the trigger. Anything else is picked up from scratch.
+  // A parked PR follow-up resumes with a fresh round count; an item waiting for an answer, or one its agent says resumes
+  // (a card whose Jira status no longer matches the trigger), runs again on the next poll. Anything else is picked up
+  // from scratch.
   if (item?.status === 'watching') items.watch(key, { ...item.data, parked: false, rounds: 0, lastHead: undefined });
-  else if (item?.status === 'waiting' || ((agent === 'developer' || agent === 'pm') && item?.data.project)) items.wait(key, { ...item!.data, resume: true });
+  else if (item && (item.status === 'waiting' || manifest(agent).resumes?.(item))) items.wait(key, { ...item.data, resume: true });
   else items.forget(key);
   audit(user, 'inbox.retry', `${agent}: ${String(b.key)}`);
   wake(agent);
   return { ok: true };
-});
-
-/** An exploration finding in the inbox becomes a Jira card on its project's board (a person's call, so also in dry run). */
-route('POST', '/api/inbox/card', async ({ body, user }) => {
-  const b = (await body()) as { key?: unknown; dryRun?: unknown };
-  try {
-    const card = await createExplorationCard(str(b.key, 'key'), b.dryRun === true);
-    if (card.created) audit(user, 'inbox.card', `${card.key} from ${String(b.key)}`);
-    return card;
-  } catch (err) {
-    throw new HttpError(400, (err as Error).message);
-  }
 });
 
 // Removing marks the item handled, so its agent does not pick it up again; deleting the row would.
@@ -530,23 +481,6 @@ route('POST', '/api/inbox/dismiss', async ({ body, user }) => {
   }
   audit(user, 'inbox.dismiss', `${removed} item(s)`);
   return { removed };
-});
-
-route('GET', '/api/findings', () => findingsOverview());
-route('GET', '/api/findings/audits/:id', (_c, [id]) => {
-  const detail = auditDetail(Number(id));
-  if (!detail) throw new HttpError(404, 'Audit not found');
-  return detail;
-});
-route('POST', '/api/findings/audits/:id/findings/:index/card', async ({ user }, [id, index]) => {
-  if (!/^\d+$/.test(id) || !/^\d+$/.test(index)) throw new HttpError(400, 'Bad finding');
-  try {
-    const card = await createFindingCard(Number(id), Number(index));
-    if (card.created) audit(user, 'findings.card', `${card.key} from run ${id} finding ${index}`);
-    return card;
-  } catch (err) {
-    throw new HttpError(400, (err as Error).message);
-  }
 });
 
 route('GET', '/api/activity', ({ url }) =>
@@ -692,7 +626,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const m = r.method === req.method ? url.pathname.match(r.pattern) : null;
     if (!m) continue;
     try {
-      const out = await r.handler({ req, res, url, user, body: () => readBody(req) }, m.slice(1).map(decodeURIComponent));
+      const out = await r.handler({ req, res, url, user, role: 'admin', body: () => readBody(req) } satisfies Ctx, m.slice(1).map(decodeURIComponent));
       if (out !== undefined) json(res, 200, out);
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 500;
@@ -705,6 +639,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 }
 
 export function startServer(): void {
+  familyRoutes();
   createServer((req, res) => {
     handle(req, res).catch((err) => {
       log('server error:', (err as Error).message);

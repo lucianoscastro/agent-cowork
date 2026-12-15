@@ -32,7 +32,8 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   return data as T;
 }
 
-export type AgentId = 'approver' | 'dependabot' | 'developer' | 'auditor' | 'sentinel' | 'documenter' | 'pm';
+/** An agent's id; each family lists its own (agents/). */
+export type AgentId = string;
 /** What the instance's agents use: the integrations and pages the UI shows. */
 export type Use = 'github' | 'jira' | 'projects' | 'findings' | 'brain';
 export type AuditCategory = 'security' | 'privacy' | 'performance' | 'reliability' | 'tests' | 'code-health' | 'dependencies' | 'accessibility';
@@ -133,6 +134,9 @@ export const NOTIFY_EVENTS: { id: NotifyEvent; label: string }[] = [
   { id: 'merged', label: 'Dependabot merged a pull request' },
 ];
 
+/** What the core reads of every agent's section, whatever its family. */
+export type AgentSwitches = { enabled: boolean; dryRun: boolean };
+
 export type Sections = {
   general: { language: 'en-US' | 'pt-BR' | 'es-ES'; pollSeconds: number; fallback: boolean; runTokens: number; allowedHosts: string[] };
   github: { gitName: string; gitEmail: string };
@@ -201,7 +205,7 @@ export type Sections = {
   };
   projects: { items: Project[] };
   stacks: Record<Stack, string[]>;
-};
+} & { [section: `agents.${string}`]: AgentSwitches };
 
 export type SettingsResponse = {
   sections: Sections;

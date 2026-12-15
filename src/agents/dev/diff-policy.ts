@@ -1,6 +1,5 @@
 import { basename, posix } from 'node:path';
-import { CREDENTIAL_HINTS, CREDENTIAL_SHAPES } from '../brain.ts';
-import { run as sh } from '../sh.ts';
+import { CREDENTIAL_HINTS, CREDENTIAL_SHAPES, run as sh } from '../../core.ts';
 
 /**
  * The platform's own checks on what a push carries, whatever the prompts said. `blocked` stops the push: CI definitions

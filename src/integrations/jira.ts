@@ -352,17 +352,20 @@ export type Check = { label: string; ok: boolean; detail: string };
  * Checks a project's board against the agents' Jira settings: the board, the developer's trigger
  * JQL on it, and every status and issue type the agents name. Runs on the board id as typed in the UI.
  */
-export async function checkBoard(boardId: string): Promise<Check[]> {
+export type BoardNeeds = { trigger?: string; statuses: [string, string][]; types: [string, string][] };
+
+export async function checkBoard(boardId: string, needs: BoardNeeds[]): Promise<Check[]> {
   const board = await api<{ name: string }>(`agile/1.0/board/${boardId}`);
   const projectKey = await boardProject(boardId);
   const checks: Check[] = [{ label: 'Board', ok: true, detail: `"${board.name}" in project ${projectKey}` }];
 
-  const dev = read('agents.developer');
-  try {
-    const keys = await searchBoard(boardId, cardJql(dev.label));
-    checks.push({ label: 'Trigger JQL', ok: true, detail: keys.length ? `${keys.length >= 20 ? '20+' : keys.length} card(s) match now: ${keys.slice(0, 5).join(', ')}` : 'valid, no card matches now' });
-  } catch (err) {
-    checks.push({ label: 'Trigger JQL', ok: false, detail: (err as Error).message.replace(/^Jira GET [^:]+: /, '') });
+  for (const label of needs.flatMap((n) => n.trigger ?? [])) {
+    try {
+      const keys = await searchBoard(boardId, cardJql(label));
+      checks.push({ label: 'Trigger JQL', ok: true, detail: keys.length ? `${keys.length >= 20 ? '20+' : keys.length} card(s) match now: ${keys.slice(0, 5).join(', ')}` : 'valid, no card matches now' });
+    } catch (err) {
+      checks.push({ label: 'Trigger JQL', ok: false, detail: (err as Error).message.replace(/^Jira GET [^:]+: /, '') });
+    }
   }
 
   const [byType, project] = await Promise.all([
@@ -373,16 +376,13 @@ export async function checkBoard(boardId: string): Promise<Check[]> {
   const types = project.issueTypes.map((t) => t.name);
   const has = (list: string[], name: string) => list.some((x) => x.toLowerCase() === name.toLowerCase());
 
-  const dependabot = read('agents.dependabot');
   const flow = read('jira');
   const wantedStatuses: [string, string][] = [
     ['Agents · when taken', flow.startTransition],
     ['Agents · waiting for people', flow.blockedTransition],
     ['Agents · waiting for approval', flow.reviewTransition],
     ['Agents · handed to another agent', flow.readyTransition],
-    ['Developer · PRs open', dev.doneTransition],
-    ['Developer · PRs merged', dev.mergedTransition],
-    ['Dependabot · CI card moves to', dependabot.cardTransition],
+    ...needs.flatMap((n) => n.statuses),
   ];
   if (flow.assign) {
     const wanted = { ASSIGN_ISSUES: 'Assign issues', ASSIGNABLE_USER: 'Assignable user' };
@@ -404,11 +404,7 @@ export async function checkBoard(boardId: string): Promise<Check[]> {
     // A transition name also works at run time, so a miss here is worth a look rather than certainly wrong.
     checks.push({ label, ok: has(statuses, name), detail: has(statuses, name) ? name : `"${name}" is not a status of ${projectKey} (statuses: ${statuses.join(', ')})` });
   }
-  const wantedTypes: [string, string][] = [
-    ['Auditor · issue type', read('agents.auditor').jiraIssueType],
-    ['Sentinel · bug type', read('agents.sentinel').bugIssueType],
-    ['Dependabot · CI card type', dependabot.cardIssueType],
-  ];
+  const wantedTypes = needs.flatMap((n) => n.types);
   for (const [label, name] of wantedTypes.filter(([, n]) => n)) {
     checks.push({ label, ok: has(types, name), detail: has(types, name) ? name : `"${name}" is not an issue type of ${projectKey} (types: ${types.join(', ')})` });
   }

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { type AgentId, api, type InboxItem } from '../api';
 import { useT } from '../i18n';
-import { AGENT_NAMES, Badge, Button, Card, Empty, Field, Message, PAGE_SIZE, PageHeader, Pager, Select, Time, useAction, useFetch } from '../ui';
+import { Badge, Button, Card, Empty, Field, Message, PAGE_SIZE, PageHeader, Pager, Select, Time, useAction, useFetch } from '../ui';
+import { AGENT_NAMES } from '../agents';
 
 const idOf = (i: InboxItem) => `${i.agent}:${i.dryRun}:${i.key}`;
 

@@ -1,14 +1,5 @@
-import { brainContext } from '../brain.ts';
-import { outputLanguage, projectOf, projectRepos, read } from '../config.ts';
-import { Items, sql } from '../db.ts';
-import { actionsLinks, failedLogTail, gh, ghJson, PEOPLE } from '../integrations/github.ts';
-import * as jira from '../integrations/jira.ts';
-import { runProvider } from '../providers/index.ts';
-import { withRun, type Run, type RunEnd } from '../runs.ts';
-import { checkout, forEachLimit, log, removeCheckout, renderPrompt } from '../sh.ts';
 import { runVerify, verifyCommandsFor } from './verify.ts';
-import { takeForce } from './status.ts';
-import { notify } from '../notify.ts';
+import { actionsLinks, brainContext, checkout, failedLogTail, forEachLimit, gh, ghJson, Items, jira, log, notify, outputLanguage, PEOPLE, projectOf, projectRepos, read, removeCheckout, renderPrompt, type Run, type RunEnd, runProvider, sql, takeForce, withRun } from '../../core.ts';
 
 type Check = { __typename?: string; status?: string; conclusion?: string; state?: string; name?: string; context?: string; detailsUrl?: string; targetUrl?: string };
 type DepPr = {

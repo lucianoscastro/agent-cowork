@@ -1,19 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { brainContext, learning } from '../brain.ts';
-import { outputLanguage, type Project, read, repoFolder } from '../config.ts';
-import { Items, MAX_ATTEMPTS } from '../db.ts';
-import { env } from '../env.ts';
-import { gh } from '../integrations/github.ts';
-import * as jira from '../integrations/jira.ts';
-import { NO_FOLLOW, readAgentFile } from '../isolation.ts';
-import { runProvider } from '../providers/index.ts';
-import { type Run, type RunEnd, withRun } from '../runs.ts';
-import { wake } from '../scheduler.ts';
-import { type Checkout, checkout, forEachLimit, log, removeCheckout, renderPrompt, untrusted } from '../sh.ts';
 import { type Finding, formatFindings, fromSpec, listedTasks, parseChecks, parseTasks, reviewPanel, reviewPasses, section, subtaskSummary, subtasksById, type Task } from './developer.ts';
-import { takeForce } from './status.ts';
+import { brainContext, type Checkout, checkout, env, forEachLimit, gh, Items, jira, learning, log, MAX_ATTEMPTS, NO_FOLLOW, outputLanguage, type Project, read, readAgentFile, removeCheckout, renderPrompt, repoFolder, type Run, type RunEnd, runProvider, takeForce, untrusted, wake, withRun } from '../../core.ts';
 
 const { BOT_MARK } = jira;
 /** The run's work folder in the workspace: the documents the lead returns are saved there, then attached to the card. */

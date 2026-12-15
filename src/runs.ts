@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { type AgentId, read } from './config.ts';
-import { Items, sql } from './db.ts';
+import { sql } from './db.ts';
 import { env } from './env.ts';
 import { addWorklog } from './integrations/jira.ts';
 import { AGENT_NAMES } from './notify.ts';
@@ -154,18 +154,13 @@ export function killAgent(agent: AgentId): number {
 
 
 /**
- * Runs left "running" by a crash or restart can never finish: close them at startup. A Developer card goes
- * back in the queue: its Jira status already moved on (In Progress), so the trigger would never pick it again.
+ * Runs left "running" by a crash or restart can never finish: close them at startup, and tell each one's agent
+ * (`restarted`), which may put its item back in the queue.
  */
-export function closeOrphanRuns(): void {
+export function closeOrphanRuns(restarted: (agent: AgentId, run: { item: string; title: string | null; dryRun: boolean }) => void): void {
   const orphans = sql().prepare("SELECT agent, item, title, dry_run FROM runs WHERE status = 'running'").all() as { agent: AgentId; item: string; title: string | null; dry_run: number }[];
   sql().prepare("UPDATE runs SET status = 'failed', error = 'interrupted by a restart', ended_at = ? WHERE status = 'running'").run(now());
-  for (const r of orphans.filter((o) => o.agent === 'developer' && o.title)) {
-    const items = new Items('developer', r.dry_run === 1);
-    // A PR follow-up's card stays "watching": its next poll attends the PR again on its own.
-    if (items.get(r.item)?.status === 'watching') continue;
-    items.wait(r.item, { project: r.title, reason: 'interrupted by a restart', waitingSince: now(), resume: true });
-  }
+  for (const r of orphans) restarted(r.agent, { item: r.item, title: r.title, dryRun: r.dry_run === 1 });
 }
 
 export type RunRow = {

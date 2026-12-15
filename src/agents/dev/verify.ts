@@ -1,8 +1,5 @@
 import { appendFileSync, existsSync, readdirSync } from 'node:fs';
-import { read, verifyCommands } from '../config.ts';
-import { spawnAgent } from '../isolation.ts';
-import type { Run } from '../runs.ts';
-import { run as sh } from '../sh.ts';
+import { read, type Run, run as sh, spawnAgent, verifyCommands } from '../../core.ts';
 
 const VERIFY_TIMEOUT_MS = 30 * 60_000;
 const FAILURE_TAIL = 2000;

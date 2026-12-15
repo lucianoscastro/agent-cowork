@@ -1,8 +1,5 @@
-import { readAgentFile } from '../isolation.ts';
 import { createHash } from 'node:crypto';
-import type { Project } from '../config.ts';
-import { gh, ghJson } from '../integrations/github.ts';
-import { forEachLimit } from '../sh.ts';
+import { forEachLimit, gh, ghJson, type Project, readAgentFile } from '../../core.ts';
 
 /**
  * End-to-end suites the Sentinel can run: found in a repository by its own files, run with the

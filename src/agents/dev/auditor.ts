@@ -1,16 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { brainContext } from '../brain.ts';
-import { type AuditCategory, AUDIT_CATEGORIES, outputLanguage, projectOf, type ProjectRepo, read } from '../config.ts';
-import { Items } from '../db.ts';
-import { env } from '../env.ts';
-import { gh } from '../integrations/github.ts';
-import * as jira from '../integrations/jira.ts';
-import { runAgent } from '../isolation.ts';
-import { runProvider } from '../providers/index.ts';
-import { listRuns, type Run, withRun } from '../runs.ts';
-import { checkout, forEachLimit, log, removeCheckout, renderPrompt, run as sh } from '../sh.ts';
-import { takeForce } from './status.ts';
+import { brainContext, checkout, env, forEachLimit, gh, Items, jira, listRuns, log, outputLanguage, projectOf, type ProjectRepo, read, removeCheckout, renderPrompt, type Run, run as sh, runAgent, runProvider, takeForce, withRun } from '../../core.ts';
+import { AUDIT_CATEGORIES, type AuditCategory } from './settings.ts';
 
 const DAY_MS = 86_400_000;
 const MAX_FAILED_SCANS = 3;

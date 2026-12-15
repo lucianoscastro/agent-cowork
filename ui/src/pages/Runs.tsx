@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { type AgentId, api, type Run, type RunDetail } from '../api';
 import { useLocale, useT } from '../i18n';
-import { AGENT_NAMES, Badge, Button, Card, duration, Empty, Field, formatTokens, Loading, Message, PAGE_SIZE, PageHeader, Pager, RunStatus, Select, Time, type Tone, useAction, useFetch } from '../ui';
+import { Badge, Button, Card, duration, Empty, Field, formatTokens, Loading, Message, PAGE_SIZE, PageHeader, Pager, RunStatus, Select, Time, type Tone, useAction, useFetch } from '../ui';
+import { AGENT_NAMES } from '../agents';
 
 export function Runs() {
   const t = useT();

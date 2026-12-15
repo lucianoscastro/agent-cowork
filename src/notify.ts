@@ -53,7 +53,9 @@ export async function sendTest(): Promise<{ ok: boolean; message: string }> {
   return { ok: results.every((r) => r.endsWith(': sent')), message: results.join(' · ') };
 }
 
-export const AGENT_NAMES: Record<string, string> = { approver: 'Approver', dependabot: 'Dependabot', developer: 'Developer', pm: 'Product Manager', auditor: 'Auditor', sentinel: 'Sentinel', documenter: 'Documenter' };
+/** Each agent's name, from its manifest (registry.ts). */
+export const AGENT_NAMES: Record<string, string> = {};
+export const setAgentNames = (names: Record<string, string>) => void Object.assign(AGENT_NAMES, names);
 
 /** An item that now waits for a person: what it is, why, and where to look. */
 export function notifyInbox({ agent, key, data }: InboxEntry): void {

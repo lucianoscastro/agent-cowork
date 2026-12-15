@@ -16,7 +16,8 @@ import { RunDetailPage, Runs } from './pages/Runs';
 import { Usage } from './pages/Usage';
 import { LanguagePicker, LocaleProvider, useT } from './i18n';
 import { applyTheme, ThemeToggle } from './theme';
-import { AGENT_NAMES, hasUnsaved, needsAttention, useFetch } from './ui';
+import { hasUnsaved, needsAttention, useFetch } from './ui';
+import { AGENT_NAMES, AGENT_UI } from './agents';
 import './styles.css';
 
 /** The groups of the global nav and the pages of each, in the frosted sub-nav: only the instance's agents and the pages they use. */
@@ -97,7 +98,7 @@ function Page({ route, agents }: { route: string[]; agents?: AgentId[] }) {
     case 'findings':
       return <Findings repo={id ? decodeURIComponent(id) : undefined} />;
     case 'agents':
-      return id && id in AGENT_NAMES && (!agents || agents.includes(id as AgentId)) ? <AgentPage id={id as AgentId} tab={tab ?? ''} /> : <TeamPage />;
+      return id && id in AGENT_UI && (!agents || agents.includes(id as AgentId)) ? <AgentPage id={id as AgentId} tab={tab ?? ''} /> : <TeamPage />;
     case 'brain':
       return <Brain />;
     case 'projects':

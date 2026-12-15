@@ -1,11 +1,4 @@
-import { brainContext, learning } from '../brain.ts';
-import { outputLanguage, projectOf, projectRepos, read } from '../config.ts';
-import { Items } from '../db.ts';
-import { gh, ghJson } from '../integrations/github.ts';
-import { runProvider } from '../providers/index.ts';
-import { withRun, type Run } from '../runs.ts';
-import { checkout, forEachLimit, log, removeCheckout, renderPrompt, untrusted } from '../sh.ts';
-import { takeForce } from './status.ts';
+import { brainContext, checkout, forEachLimit, gh, ghJson, Items, learning, log, outputLanguage, projectOf, projectRepos, read, removeCheckout, renderPrompt, type Run, runProvider, takeForce, untrusted, withRun } from '../../core.ts';
 
 type Finding = { path: string; line: number; body: string };
 export type ReviewResult = { verdict: 'approve' | 'comment'; summary: string; findings: Finding[] };

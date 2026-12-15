@@ -13,7 +13,7 @@ export const env = {
   adminPassword: process.env.ADMIN_PASSWORD ?? '',
   secretKey: process.env.AGENTCOWORK_SECRET_KEY ?? '',
   backupsDir: process.env.BACKUPS_DIR ?? '/backups',
-  // The agents this instance has (agents/status.ts parses it); none when unset.
+  // The agents this instance has (registry.ts parses it); none when unset.
   agents: process.env.AGENTS ?? '',
   paths: {
     db: join(dataDir, 'db'),

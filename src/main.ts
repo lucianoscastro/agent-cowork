@@ -1,5 +1,4 @@
 import { mkdirSync } from 'node:fs';
-import { AGENTS } from './agents/status.ts';
 import { startBackups } from './backup.ts';
 import { onInbox, openDb } from './db.ts';
 import { startEgress } from './egress.ts';
@@ -7,6 +6,7 @@ import { assertBootstrap, env } from './env.ts';
 import { applyGithubEnv } from './integrations/github.ts';
 import { killLeftoversWhenIdle, prepareIsolation } from './isolation.ts';
 import { prepareRuntimeHomes, startLimitRefresh } from './providers/index.ts';
+import { AGENTS, ALL_AGENTS, manifest, startAgents } from './registry.ts';
 import { closeOrphanRuns } from './runs.ts';
 import { startScheduler } from './scheduler.ts';
 import { notifyInbox } from './notify.ts';
@@ -14,11 +14,14 @@ import { startServer } from './server.ts';
 import { log } from './sh.ts';
 
 assertBootstrap();
+// A listed agent missing what it needs (its mounted folder) stops the start here, with the reason.
+startAgents();
 for (const dir of Object.values(env.paths)) mkdirSync(dir, { recursive: true });
 prepareIsolation();
 openDb(env.paths.db, env.secretKey);
 onInbox(notifyInbox);
-closeOrphanRuns();
+// A run of an agent the instance no longer lists is only closed.
+closeOrphanRuns((agent, run) => (ALL_AGENTS.includes(agent) ? manifest(agent).onRestart?.(run) : undefined));
 prepareRuntimeHomes();
 applyGithubEnv();
 await startEgress();
