@@ -92,6 +92,7 @@ Only bootstrap settings live in the env file. Everything else is stored in the d
 | Variable | Description |
 | --- | --- |
 | `INSTANCE_NAME` | Shown in the UI and logs. |
+| `AGENTS` | The agents this instance has, by name or `dev` for the 7 software agents: `dev`, `approver,dependabot`… Commas or spaces. Unset: no agents. An agent left out does not exist in the instance, and its pages are hidden. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The single admin user of the UI. |
 | `AGENTCOWORK_SECRET_KEY` | At least 16 characters. Encrypts stored secrets and signs sessions. Losing it makes stored secrets unreadable, and you have to re-enter them. |
 | `UI_PORT` | Port inside the container. Default `8080`. |

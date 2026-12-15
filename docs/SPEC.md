@@ -23,7 +23,7 @@ Current scope: Node, React and .NET projects using pnpm, with Jira Cloud and Git
 
 - **One container per company.** No data, credentials or processes are shared between companies. Each container has its own volume, port and admin login.
 - **Single admin user** per container, configured in `docker-compose` through environment variables (`ADMIN_USERNAME`, `ADMIN_PASSWORD`). The UI requires login.
-- **Bootstrap environment only:** admin credentials, `AGENTCOWORK_SECRET_KEY` (encrypts stored secrets) and the port. Everything else lives in the database and is edited in the UI.
+- **Bootstrap environment only:** admin credentials, `AGENTCOWORK_SECRET_KEY` (encrypts stored secrets), the port, and `AGENTS`, the agents the instance has (none when unset; see [legal.md §3](legal.md#3-agents-per-instance)). Everything else lives in the database and is edited in the UI.
 - **Storage:** separate persistent volumes per company, by lifecycle:
 
 | Volume | Mount | Content | Class | Backup |

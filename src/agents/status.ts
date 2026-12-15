@@ -1,9 +1,44 @@
 import { type AgentId, AUDIT_CATEGORIES, projectRepos, read, SECRETS } from '../config.ts';
 import { getSecret } from '../db.ts';
+import { env } from '../env.ts';
 import { jiraStatus } from '../integrations/jira.ts';
 import { providerStatus, routeStatus } from '../providers/index.ts';
 
-export const AGENTS: AgentId[] = ['approver', 'dependabot', 'pm', 'developer', 'auditor', 'sentinel', 'documenter'];
+/** Every agent the platform knows, in the order the UI lists them. */
+export const ALL_AGENTS: AgentId[] = ['approver', 'dependabot', 'pm', 'developer', 'auditor', 'sentinel', 'documenter'];
+
+/** What an agent uses from the instance: the integrations it acts through and the pages it fills. */
+export type Use = 'github' | 'jira' | 'projects' | 'findings' | 'brain';
+export const USES: Record<AgentId, Use[]> = {
+  approver: ['github'],
+  // Its failing-CI card goes to Jira, for the Developer.
+  dependabot: ['github', 'projects', 'jira'],
+  pm: ['github', 'jira', 'projects', 'brain'],
+  developer: ['github', 'jira', 'projects', 'brain'],
+  auditor: ['github', 'projects', 'findings', 'jira'],
+  sentinel: ['github', 'projects', 'findings', 'jira'],
+  documenter: ['github', 'projects'],
+};
+
+/** Names in AGENTS that stand for several agents. */
+const SHORTCUTS: Record<string, AgentId[]> = { dev: ALL_AGENTS };
+
+/**
+ * The agents an instance has, from the AGENTS variable (names or shortcuts, split by commas or spaces). An agent left
+ * out does not exist in the instance: no poll, no settings page, no way to turn it on from the UI. Exported for tests.
+ */
+export function parseAgents(value: string): AgentId[] {
+  const names = value.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const unknown = names.filter((n) => !Object.hasOwn(SHORTCUTS, n) && !ALL_AGENTS.includes(n as AgentId));
+  if (unknown.length) throw new Error(`Unknown agent in AGENTS: ${unknown.join(', ')}. Known: ${[...Object.keys(SHORTCUTS), ...ALL_AGENTS].join(', ')}`);
+  const listed = new Set(names.flatMap((n) => (Object.hasOwn(SHORTCUTS, n) ? SHORTCUTS[n] : [n as AgentId])));
+  return ALL_AGENTS.filter((a) => listed.has(a));
+}
+
+export const AGENTS = parseAgents(env.agents);
+
+/** What the instance's agents use, for the pages and integrations the UI shows. */
+export const instanceUses = (agents = AGENTS): Use[] => [...new Set(agents.flatMap((a) => USES[a]))];
 
 const forced = new Set<AgentId>();
 /** Run now: the agent's next poll redoes its work, including items it already handled. */
@@ -23,7 +58,7 @@ export function agentStatus(agent: AgentId): { on: boolean; reason?: string; pau
   const off = (reason: string, paused?: boolean) => ({ on: false, reason, ...(paused && { paused }) });
   const cfg = read(`agents.${agent}`);
   if (!cfg.enabled) return off('Disabled');
-  if (!getSecret(SECRETS.githubToken)) return off('GitHub token not set');
+  if (USES[agent].includes('github') && !getSecret(SECRETS.githubToken)) return off('GitHub token not set');
   if (agent === 'developer' || agent === 'pm') {
     const jira = jiraStatus();
     if (!jira.ready) return off(jira.reason!);

@@ -420,6 +420,7 @@ export function TeamPage() {
       <p className="lead">
         {t('An agent runs only when it is enabled and everything it needs is configured.')} {t(DRY_RUN_NOTE)}
       </p>
+      {!data.agents.length && <Empty>List the agents of this instance in AGENTS, in the compose file (for example AGENTS=dev).</Empty>}
       <div className="agents-grid">
         {/* The ones that need attention first; sort is stable, so the rest keep their order. */}
         {[...data.agents].sort((x, y) => Number(needsAttention(y)) - Number(needsAttention(x))).map((a) => (

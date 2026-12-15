@@ -19,27 +19,37 @@ import { applyTheme, ThemeToggle } from './theme';
 import { AGENT_NAMES, hasUnsaved, needsAttention, useFetch } from './ui';
 import './styles.css';
 
-/** The groups of the global nav and the pages of each, in the frosted sub-nav. */
-const GROUPS = [
-  { id: 'home', label: 'Home', pages: [{ path: '', label: 'Today' }] },
-  {
-    id: 'work',
-    label: 'Work',
-    pages: [{ path: 'inbox', label: 'Inbox' }, { path: 'runs', label: 'Runs' }, { path: 'findings', label: 'Findings' }, { path: 'brain', label: 'Brain' }, { path: 'usage', label: 'Usage' }],
-  },
-  { id: 'team', label: 'Team', pages: [{ path: 'agents', label: 'All agents' }, ...(Object.keys(AGENT_NAMES) as AgentId[]).map((id) => ({ path: `agents/${id}`, label: AGENT_NAMES[id] }))] },
-  {
-    id: 'setup',
-    label: 'Setup',
-    pages: [
-      { path: 'projects', label: 'Projects' },
-      { path: 'accounts', label: 'Accounts' },
-      { path: 'general', label: 'General' },
-      { path: 'instructions', label: 'Instructions' },
-      { path: 'activity', label: 'Activity' },
-    ],
-  },
-] as const;
+/** The groups of the global nav and the pages of each, in the frosted sub-nav: only the instance's agents and the pages they use. */
+function navGroups(data?: Overview) {
+  const uses = new Set(data?.uses);
+  const page = (path: string, label: string, shown = true) => (shown ? [{ path, label }] : []);
+  return [
+    { id: 'home', label: 'Home', pages: [{ path: '', label: 'Today' }] },
+    {
+      id: 'work',
+      label: 'Work',
+      pages: [
+        { path: 'inbox', label: 'Inbox' },
+        { path: 'runs', label: 'Runs' },
+        ...page('findings', 'Findings', uses.has('findings')),
+        ...page('brain', 'Brain', uses.has('brain')),
+        { path: 'usage', label: 'Usage' },
+      ],
+    },
+    { id: 'team', label: 'Team', pages: [{ path: 'agents', label: 'All agents' }, ...(data?.agents ?? []).map((a) => ({ path: `agents/${a.id}`, label: AGENT_NAMES[a.id] }))] },
+    {
+      id: 'setup',
+      label: 'Setup',
+      pages: [
+        ...page('projects', 'Projects', uses.has('projects')),
+        { path: 'accounts', label: 'Accounts' },
+        { path: 'general', label: 'General' },
+        { path: 'instructions', label: 'Instructions' },
+        { path: 'activity', label: 'Activity' },
+      ],
+    },
+  ];
+}
 
 /** Old addresses (bookmarks, links in reports) keep working. */
 const MOVED: Record<string, string> = { providers: 'accounts', integrations: 'accounts', assets: 'instructions' };
@@ -73,7 +83,8 @@ function useRoute(): string[] {
   return route;
 }
 
-function Page({ route }: { route: string[] }) {
+/** `agents`: the instance's agents, once the overview has loaded; another agent's address shows the team. */
+function Page({ route, agents }: { route: string[]; agents?: AgentId[] }) {
   const t = useT();
   const [page, id, tab] = route;
   switch (page) {
@@ -86,7 +97,7 @@ function Page({ route }: { route: string[] }) {
     case 'findings':
       return <Findings repo={id ? decodeURIComponent(id) : undefined} />;
     case 'agents':
-      return id && id in AGENT_NAMES ? <AgentPage id={id as AgentId} tab={tab ?? ''} /> : <TeamPage />;
+      return id && id in AGENT_NAMES && (!agents || agents.includes(id as AgentId)) ? <AgentPage id={id as AgentId} tab={tab ?? ''} /> : <TeamPage />;
     case 'brain':
       return <Brain />;
     case 'projects':
@@ -120,6 +131,7 @@ function Shell({ me, onLogout }: { me: { user: string; instance: string }; onLog
     if (moved) window.location.replace(`#/${moved}`);
   }, [moved]);
   const path = route.slice(0, route[0] === 'agents' ? 2 : 1).join('/');
+  const GROUPS = navGroups(data);
   const group = GROUPS.find((g) => g.pages.some((p) => p.path === path || (p.path && path.startsWith(`${p.path}/`)))) ?? GROUPS[0];
   // Phones: the groups, language, theme and log out live in a menu behind ☰; it closes on navigation or Escape.
   const [menu, setMenu] = useState(false);
@@ -245,7 +257,7 @@ function Shell({ me, onLogout }: { me: { user: string; instance: string }; onLog
         </div>
       )}
       <main className="content" id="main" tabIndex={-1}>
-        <Page route={route} />
+        <Page route={route} agents={data?.agents.map((a) => a.id)} />
       </main>
     </>
   );

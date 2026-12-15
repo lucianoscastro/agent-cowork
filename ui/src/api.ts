@@ -33,6 +33,8 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
 }
 
 export type AgentId = 'approver' | 'dependabot' | 'developer' | 'auditor' | 'sentinel' | 'documenter' | 'pm';
+/** What the instance's agents use: the integrations and pages the UI shows. */
+export type Use = 'github' | 'jira' | 'projects' | 'findings' | 'brain';
 export type AuditCategory = 'security' | 'privacy' | 'performance' | 'reliability' | 'tests' | 'code-health' | 'dependencies' | 'accessibility';
 export const AUDIT_CATEGORIES: { id: AuditCategory; name: string; skill: string; scope: string }[] = [
   { id: 'security', name: 'Security', skill: 'check-pre-deploy', scope: 'Tenant isolation, authorization, IDOR, secrets, injection, XSS, uploads (20 checks)' },
@@ -70,7 +72,9 @@ export type Overview = {
   instance: string;
   /** Agents out of dry run: they write to GitHub and Jira. */
   live: AgentId[];
+  /** Only the agents this instance has (AGENTS in the compose file). */
   agents: { id: AgentId; on: boolean; reason?: string; paused?: boolean; polling: boolean; lastPoll: string | null; lastError: { at: string; message: string } | null }[];
+  uses: Use[];
   running: Run[];
   recent: Run[];
   inbox: number;
@@ -207,7 +211,8 @@ export type SettingsResponse = {
   /** By project, then database name: whether its password is stored. */
   databases: Record<string, Record<string, boolean>>;
   providers: Record<ProviderId, { ready: boolean; reason?: string; authMethod: string; account?: AccountInfo }>;
-  agents: Record<AgentId, { on: boolean; reason?: string; paused?: boolean }>;
+  agents: Partial<Record<AgentId, { on: boolean; reason?: string; paused?: boolean }>>;
+  uses: Use[];
   assets: {
     instructions: { source: string; path: string };
     skills: { source: string; path: string };

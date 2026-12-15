@@ -51,9 +51,13 @@ export function Integrations() {
     if (data) (setGithub(data.sections.github), setJira(data.sections.jira));
   }, [data]);
   if (!data || !github || !jira) return <Loading error={error} retry={reload} />;
+  // Only the integrations the instance's agents act through.
+  const uses = new Set(data.uses);
+  if (!uses.has('github') && !uses.has('jira')) return null;
   return (
     <>
-      <PageHeader title="GitHub and Jira" />
+      <PageHeader title={uses.has('jira') ? 'GitHub and Jira' : 'GitHub'} />
+      {uses.has('github') && (
       <FoldCard open={!data.secrets['github.token']} title={<>GitHub {data.secrets['github.token'] ? <Badge tone="ok">token stored</Badge> : <Badge tone="warn">no token</Badge>}</>}>
         <p className="muted">
           {t('The GitHub user every agent acts as: it reviews and approves as this user, and opens and merges PRs as this user.')} {t('Token scopes:')}{' '}
@@ -74,6 +78,8 @@ export function Integrations() {
         </div>
         <TestButton path="/test/github" />
       </FoldCard>
+      )}
+      {uses.has('jira') && (
       <FoldCard
         open={!data.secrets['jira.token']}
         title={
@@ -138,6 +144,7 @@ export function Integrations() {
         <SecretInput name="jira.token" label="API token" hint="Stored encrypted; never shown again." settings={data} reload={reload} />
         <TestButton path="/test/jira" />
       </FoldCard>
+      )}
     </>
   );
 }

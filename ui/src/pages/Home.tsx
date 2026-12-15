@@ -4,13 +4,17 @@ import { useT } from '../i18n';
 import { type Accounts, type Limits, LimitsCard } from './Usage';
 
 /** What is still missing before agents can work; empty once the instance is set up. */
-function setupSteps(s: SettingsResponse) {
+function setupSteps(s: SettingsResponse): { done: boolean; text: string; href?: string }[] {
   const projects = s.sections.projects.items;
+  const uses = new Set(s.uses);
+  const agents = Object.values(s.agents);
+  // Only the steps the instance's agents need; with no agents, the compose file comes first.
   return [
-    { done: s.secrets['github.token'], text: 'Connect GitHub: the token of the user the agents act as', href: '#/accounts' },
+    ...(agents.length ? [] : [{ done: false, text: 'List the agents of this instance in AGENTS, in the compose file (for example AGENTS=dev).' }]),
+    ...(uses.has('github') ? [{ done: s.secrets['github.token'], text: 'Connect GitHub: the token of the user the agents act as', href: '#/accounts' }] : []),
     { done: Object.values(s.providers).some((p) => p.ready), text: 'Sign in to at least one agent runtime (Claude Code, Codex or agy)', href: '#/accounts' },
-    { done: projects.some((p) => Object.keys(p.repos).length > 0), text: 'Add a project with its repositories', href: '#/projects' },
-    { done: Object.values(s.agents).some((a) => a.on), text: 'Enable an agent, in dry run first', href: '#/agents' },
+    ...(uses.has('projects') ? [{ done: projects.some((p) => Object.keys(p.repos).length > 0), text: 'Add a project with its repositories', href: '#/projects' }] : []),
+    ...(agents.length ? [{ done: agents.some((a) => a?.on), text: 'Enable an agent, in dry run first', href: '#/agents' }] : []),
   ];
 }
 
@@ -34,7 +38,7 @@ export function Home() {
             {steps.map((s) => (
               <li key={s.text}>
                 <Mark tone={s.done ? 'ok' : 'idle'} label={s.done ? t('done') : t('to do')} />
-                {s.done ? <span className="muted">{t(s.text)}</span> : <a href={s.href}>{t(s.text)}</a>}
+                {s.done ? <span className="muted">{t(s.text)}</span> : s.href ? <a href={s.href}>{t(s.text)}</a> : <span>{t(s.text)}</span>}
               </li>
             ))}
           </ol>
@@ -85,6 +89,7 @@ export function Home() {
 
       <Card title="Team" actions={<a href="#/agents">{t('All agents')}</a>}>
         {/* One line per agent, like a CI checks list: mark, name, what it is doing or why not, last poll. */}
+        {!data.agents.length && <Empty>List the agents of this instance in AGENTS, in the compose file (for example AGENTS=dev).</Empty>}
         <ul className="checks">
           {data.agents.map((a) => {
             const tone: Tone | 'idle' = a.on ? (a.lastError ? 'bad' : 'ok') : needsAttention(a) ? 'warn' : 'idle';

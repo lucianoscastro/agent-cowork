@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { AGENTS } from './agents/status.ts';
 import { startBackups } from './backup.ts';
 import { onInbox, openDb } from './db.ts';
 import { startEgress } from './egress.ts';
@@ -26,4 +27,4 @@ startServer();
 startScheduler();
 startBackups();
 startLimitRefresh();
-log(`agentCowork "${env.instanceName}" started`);
+log(`agentCowork "${env.instanceName}" started with ${AGENTS.length ? `agents: ${AGENTS.join(', ')}` : 'no agents (list them in AGENTS, for example AGENTS=dev)'}`);

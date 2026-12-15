@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { decide } from '../src/agents/approver.ts';
+import { instanceUses, parseAgents } from '../src/agents/status.ts';
 import { checksState, parseBump, parseBumps, updateType } from '../src/agents/dependabot.ts';
 import { checkpointRef, clearCheckpoints, fromSpec, parseChecks, parseTasks, resumeBuild, reviewPasses, saveCheckpoint, specBrief, taskBrief, taskFingerprints, unproven, validPromotion } from '../src/agents/developer.ts';
 import { approvalOf, lintSpec, offline, planSubtasks, save as saveSpec } from '../src/agents/pm.ts';
@@ -2171,4 +2172,17 @@ test("a replay's cache holds the commit it starts from and nothing after it", as
   assert.equal(await git(cache, 'rev-parse', 'refs/remotes/origin/main'), start);
   await assert.rejects(git(cache, 'cat-file', '-e', later), 'the later commit is not in reach');
   rmSync(root, { recursive: true, force: true });
+});
+
+test('agents: AGENTS lists the agents an instance has, none by default, dev for the software ones', () => {
+  assert.deepEqual(parseAgents(''), []);
+  assert.equal(parseAgents('dev').length, 7);
+  // Any order, case and separator; each agent once, in the UI's order.
+  assert.deepEqual(parseAgents(' dependabot, Approver approver'), ['approver', 'dependabot']);
+  assert.throws(() => parseAgents('dev,lawyer'), /Unknown agent in AGENTS: lawyer\. Known: dev, approver/);
+  assert.throws(() => parseAgents('constructor'), /Unknown agent/);
+  // The UI shows only what the listed agents use: the Approver alone needs no Jira and no projects.
+  assert.deepEqual(instanceUses(['approver']), ['github']);
+  assert.deepEqual(instanceUses([]), []);
+  assert.ok(instanceUses(['developer']).includes('jira'));
 });

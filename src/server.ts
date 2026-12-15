@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
-import { AGENTS, agentStatus, forceAgent } from './agents/status.ts';
+import { AGENTS, agentStatus, forceAgent, instanceUses } from './agents/status.ts';
 import { asset, type AssetSource, DEFAULTS_DIR } from './assets.ts';
 import { type AgentId, dbSecretName, DEFAULTS, envSecretName, PROVIDERS, type Project, type ProviderId, read, SECRETS, type SectionKey, parseTestVars, validateProjects, write } from './config.ts';
 import { brainDir, brainSlug, deleteNote, listNotes, looksSecret, putNote, validNotePath } from './brain.ts';
@@ -160,6 +160,7 @@ route('GET', '/api/overview', () => {
     instance: env.instanceName,
     live: AGENTS.filter((id) => read(`agents.${id}`).dryRun === false),
     agents: AGENTS.map((id) => ({ id, ...agentStatus(id), polling: isPolling(id), lastPoll: lastPoll[id] ?? null, lastError: lastError[id] ?? null })),
+    uses: instanceUses(),
     running: listRuns({ status: 'running', limit: 50 }),
     recent: listRuns({ limit: 10 }),
     inbox: inbox.length,
@@ -177,6 +178,7 @@ route('GET', '/api/settings', () => ({
   ),
   providers: Object.fromEntries(PROVIDERS.map((p) => [p, { ...providerStatus(p), account: accountInfo(p) }])),
   agents: Object.fromEntries(AGENTS.map((a) => [a, agentStatus(a)])),
+  uses: instanceUses(),
   assets: assetsInfo(),
   // How agents are kept apart from the platform: their own user, the firewall, and the hosts the proxy refused lately.
   isolation: { userOff: isolationOff ?? null, firewallOff: firewall().reason ?? null, blocked: recentlyBlocked(), reached: recentlyReached() },
