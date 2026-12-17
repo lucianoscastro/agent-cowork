@@ -265,7 +265,7 @@ function DependabotSettings({ settings, reload }: SettingsProps) {
             />
           </Field>
           <Field label="Move it to" hint="The status the Developer picks cards from, if its trigger is a status. Empty leaves it as created.">
-            <Text value={dependabot.cardTransition} onChange={(cardTransition) => setDependabot({ ...dependabot, cardTransition })} placeholder="e.g. Ready for AI" />
+            <Text value={dependabot.cardTransition} onChange={(cardTransition) => setDependabot({ ...dependabot, cardTransition })} placeholder="e.g. Ready for Dev" />
           </Field>
         </div>
       )}

@@ -258,7 +258,7 @@ export const readyFromTrigger = (jql: string): string | undefined =>
     .replace(/^\s*AND\s+|\s+AND\s*$/gi, '')
     .trim() || undefined;
 
-/** The one status a JQL asks for (`status = "Ready for AI"`), if it names one. Exported for tests. */
+/** The one status a JQL asks for (`status = "Ready for Dev"`), if it names one. Exported for tests. */
 export const readyStatus = (jql: string): string | undefined => {
   const m = /\bstatus\s*=\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))/i.exec(jql);
   return m?.[1] ?? m?.[2] ?? m?.[3];

@@ -409,7 +409,7 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
       if (dryRun) return { status: 'waiting', summary: `would send the card back to the Product Manager:\n\n${text}`, data: { waitingSince: new Date().toISOString() } };
       await jira.comment(key, `${BOT_MARK} ${HAND_BACK}. What does not hold:\n\n${text}`);
       await jira.relabel(key, [cfg.label], [pm.label]);
-      // The shared JQL may take only cards in a status (Ready for AI): the card goes back there.
+      // The shared JQL may take only cards in a status (Ready for Dev): the card goes back there.
       await jira.moveCard(key, 'ready').catch((err) => run.event('warn', 'The card was not moved for the Product Manager: a person moves it where the shared JQL finds it', (err as Error).message));
       wake('pm');
       return { status: 'done', summary: `sent back to the Product Manager: ${text}`, data: { handedBack: true } };

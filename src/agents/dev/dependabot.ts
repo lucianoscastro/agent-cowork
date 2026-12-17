@@ -368,7 +368,7 @@ async function openFixCard(run: Run, repo: string, pr: DepPr, bumps: Bump[], rea
   ];
   run.stage('Card');
   const key = await jira.createIssue(await jira.boardProject(project.boardId), cfg.cardIssueType, summary, description, [...cfg.cardLabels, 'dependabot-ci']);
-  // The card's status is the Developer's trigger in some boards ("Ready for AI"); a missing transition is reported, not fatal.
+  // The card's status is the Developer's trigger in some boards ("Ready for Dev"); a missing transition is reported, not fatal.
   if (cfg.cardTransition) await jira.transition(key, cfg.cardTransition).catch((err: Error) => run.event('warn', err.message));
   const url = jira.browseUrl(key);
   items.done(cardKey, { key, url, repo, branch: pr.headRefName });

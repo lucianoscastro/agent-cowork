@@ -119,7 +119,7 @@ const translations = {
     'Move it to': 'Mover para',
     'The status the Developer picks cards from, if its trigger is a status. Empty leaves it as created.':
       'O status de onde o Developer pega os cards, se o gatilho dele for um status. Vazio deixa como foi criado.',
-    'e.g. Ready for AI': 'ex.: Ready for AI',
+    'e.g. Ready for Dev': 'ex.: Ready for Dev',
     // Sentinel
     'The browser tools need Claude Code as the provider.': 'As ferramentas de navegador exigem o Claude Code como provedor.',
     'End-to-end tests run at (UTC)': 'Testes end-to-end rodam às (UTC)',
@@ -287,7 +287,7 @@ const translations = {
     'Move it to': 'Moverla a',
     'The status the Developer picks cards from, if its trigger is a status. Empty leaves it as created.':
       'El estado del que el Developer toma las tarjetas, si su disparador es un estado. Vacío la deja como se creó.',
-    'e.g. Ready for AI': 'p. ej. Ready for AI',
+    'e.g. Ready for Dev': 'p. ej. Ready for Dev',
     // Sentinel
     'The browser tools need Claude Code as the provider.': 'Las herramientas de navegador requieren Claude Code como proveedor.',
     'End-to-end tests run at (UTC)': 'Las pruebas end-to-end se ejecutan a las (UTC)',

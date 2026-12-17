@@ -102,7 +102,7 @@ export function Integrations() {
           </Field>
         </div>
         <div className="row fields">
-          <Field label="Cards the agents take (JQL)" hint='Shared by every agent that takes cards from a board, each adding its own label (the Developer agent-ready, the Product Manager agent-spec and agent-discovery). For example: statusCategory != Done AND status = "Ready for AI".'>
+          <Field label="Cards the agents take (JQL)" hint='Shared by every agent that takes cards from a board, each adding its own label (the Developer agent-ready, the Product Manager agent-spec and agent-discovery). For example: statusCategory != Done AND status = "Ready for Dev".'>
             <Text value={jira.readyJql} onChange={(readyJql) => setJira({ ...jira, readyJql })} placeholder="statusCategory != Done" />
           </Field>
         </div>
