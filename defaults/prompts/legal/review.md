@@ -19,4 +19,6 @@ Check:
 
 Each finding is `blocking` (the document cannot go to the lawyer like this: a wrong legal statement, an unsupported fact, a missing required part) or `minor` (style, clarity, order). Write findings in Brazilian Portuguese, each with where it is and what to change. No finding when the draft is right: do not invent problems.
 
-Return `findings` and `summary` (your verdict in one sentence).
+List in `unchecked` what you could not check, and why: a fact without its document in the case, a norm outside the acervo, a date or an amount you cannot confirm. Write each item in Brazilian Portuguese. Leave it empty when you checked everything.
+
+Return `findings`, `unchecked` and `summary` (your verdict in one sentence, with what you examined).

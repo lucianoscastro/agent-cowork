@@ -47,6 +47,6 @@ You are done when you return:
 
 - `verdict`: "approve" only when you have no findings at all; otherwise "comment".
 - `findings`: each with `path` (relative to the repository root), `line` (a diff line in the NEW version of the file) and a concise, actionable `body`.
-- `summary`: 1–3 sentences about the change and your assessment.
+- `summary`: 1–3 sentences about the change and your assessment: what you examined, and what you could not check (a part you could not follow, a check that needs a running environment). Say it also when you approve.
 
 Write `summary` and every finding `body` in {{language}}.

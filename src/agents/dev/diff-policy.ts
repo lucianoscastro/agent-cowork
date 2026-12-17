@@ -5,7 +5,7 @@ import { CREDENTIAL_HINTS, CREDENTIAL_SHAPES, run as sh } from '../../core.ts';
  * The platform's own checks on what a push carries, whatever the prompts said. `blocked` stops the push: CI definitions
  * (a pushed branch runs them with the repository's secrets) and added lines shaped like a credential. `warnings` go to
  * the reviewer and the pull request: what may be a credential, deleted or skipped tests, a lockfile changed without its
- * manifest, files outside the plan, planned tests missing, a large change.
+ * manifest, a database script that removes data or schema, files outside the plan, planned tests missing, a large change.
  */
 export type DiffFindings = { blocked: string[]; warnings: string[] };
 
@@ -26,6 +26,19 @@ const LOCKS: Record<string, RegExp> = {
   'Gemfile.lock': /^Gemfile$/,
   'composer.lock': /^composer\.json$/,
 };
+/** Database scripts and migrations, by name (EF Core, Knex, TypeORM, Rails, Alembic, Django, plain SQL). */
+export const DB_SCRIPT = /\.sql$|(^|\/)(migrations?|migrate)\/|(^|\/)alembic\/versions\//i;
+/** A down script only undoes its up script. */
+const DOWN_SCRIPT = /(^|[/._-])down\.sql$/i;
+/** Where a migration's rollback starts: what it drops undoes what its up part created. */
+const DOWN_PART = /\b(down|downgrade)\s*[(=:]|\bdef\s+down\b/i;
+const COMMENT = /^\s*(--|\/\/|#|\/\*|\*)/;
+/**
+ * A statement that removes data or schema: in SQL (temporary tables aside), or in an ORM migration.
+ * ponytail: line by line, so a statement split over lines (`DROP` then `TABLE x`) is missed; the reviewer still reads it.
+ */
+const DESTRUCTIVE =
+  /\bdrop\s+(table\s+(?!(if\s+exists\s+)?[#@])|column\b|database\b|schema\b|view\b)|\btruncate\s+(table\s+)?[\w["`]|\bdelete\s+(top\s*\(\s*\d+\s*\)\s+)?(from\b|[\w.[\]"`]+\s+(where|from)\b)|\balter\s+table\b.*\bdrop\s+(?!(constraint|index|key|default|foreign|primary|check|trigger)\b)|\b(drop_?table|drop_?column|remove_?columns?|removefield|deletemodel)\b/i;
 /** Changed lines past which a change is worth splitting. */
 const LARGE_DIFF = 2000;
 
@@ -78,6 +91,7 @@ export async function checkDiff(
     ...filesWith(CREDENTIAL_HINTS).map((p) => `\`${p}\` adds a URL with a password or a JWT: check it is not a real credential`),
     ...changed.filter((f) => f.status === 'D' && TEST_FILE.test(f.path)).map((f) => `\`${where(f.path)}\` (a test file) is deleted`),
     ...filesWith([SKIP]).map((p) => `\`${p}\` skips or focuses tests`),
+    ...destructive(added).map((p) => `\`${where(p)}\` removes data or schema (DROP, TRUNCATE or DELETE): a person checks what it removes before the merge`),
     ...paths
       .filter((p) => LOCKS[basename(p)] && !paths.some((m) => posix.dirname(m) === posix.dirname(p) && LOCKS[basename(p)].test(basename(m))))
       .map((p) => `\`${where(p)}\` changes without its manifest`),
@@ -95,6 +109,18 @@ export async function checkDiff(
     .reduce((sum, [a, d]) => sum + (Number(a) || 0) + (Number(d) || 0), 0);
   if (size > LARGE_DIFF) warnings.push(`The change has ${size} changed lines: consider splitting it`);
   return { blocked, warnings };
+}
+
+/** The database scripts whose added lines remove data or schema, past comments and rollback parts. */
+function destructive(added: { path: string; line: string }[]): string[] {
+  const found = new Set<string>();
+  const rollback = new Set<string>();
+  for (const { path, line } of added) {
+    if (!DB_SCRIPT.test(path) || DOWN_SCRIPT.test(path) || rollback.has(path) || COMMENT.test(line)) continue;
+    if (DOWN_PART.test(line)) rollback.add(path);
+    else if (DESTRUCTIVE.test(line)) found.add(path);
+  }
+  return [...found];
 }
 
 /** Why the platform did not push, for the card or the pull request. */

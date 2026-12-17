@@ -138,6 +138,11 @@ function DeveloperSettings({ settings, reload }: SettingsProps) {
       {!developer.reviewer.enabled && !developer.secondReviewer.enabled && (
         <p className="message warn">{t('No reviewer: plans and diffs go unreviewed; only the must-pass commands and the people on the PR check the work.')}</p>
       )}
+      <p className="small muted">
+        {t('QA checks the diff beside the reviewers, on the same commits: each acceptance criterion and the test that proves it, and the end-to-end tests the change breaks or lacks. Its tables go in the pull request.')}
+      </p>
+      <Toggle checked={developer.qa.enabled} onChange={(enabled) => setDeveloper({ ...developer, qa: { ...developer.qa, enabled } })} label="QA" />
+      {developer.qa.enabled && <ModelPicker value={developer.qa} onChange={(r) => setDeveloper({ ...developer, qa: { ...r, enabled: true } })} settings={settings} />}
       <h3>{t('Loop limits')}</h3>
       <div className="row">
         {(

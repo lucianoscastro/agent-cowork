@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type Finding, formatFindings, fromSpec, listedTasks, parseChecks, parseTasks, reviewPanel, reviewPasses, section, subtaskSummary, subtasksById, type Task } from './developer.ts';
+import { type Finding, formatFindings, fromSpec, listedTasks, notReviewed, parseChecks, parseTasks, reviewPanel, reviewPasses, section, subtaskSummary, subtasksById, type Task } from './developer.ts';
 import { brainContext, type Checkout, checkout, env, forEachLimit, gh, Items, jira, learning, log, MAX_ATTEMPTS, NO_FOLLOW, outputLanguage, type Project, read, readAgentFile, removeCheckout, renderPrompt, repoFolder, type Run, type RunEnd, runProvider, takeForce, untrusted, wake, withRun } from '../../core.ts';
 
 const { BOT_MARK } = jira;
@@ -102,7 +102,7 @@ async function specify(run: Run, key: string, project: Project, dryRun: boolean,
   const mine = issue.fields.labels.filter((l) => [cfg.label, cfg.discoveryLabel].some((x) => x.toLowerCase() === l.toLowerCase()));
   const discovery = posted ?? mine.some((l) => l.toLowerCase() === cfg.discoveryLabel.toLowerCase());
   const main = discovery ? 'discovery.md' : 'spec.md';
-  const verdict = approvalSince && approvalOf(issue.fields.comment.comments, approvalSince);
+  const verdict = approvalSince && jira.approvalOf(issue.fields.comment.comments, approvalSince);
   // Put back in the queue with nothing new on the card (Retry, a restart): it keeps waiting.
   if (approvalSince && !verdict) return { status: 'waiting', summary: `Waiting for a person to approve the ${discovery ? 'discovery' : 'spec'} on ${key}`, data: { waitingSince: approvalSince, approval: true, discovery } };
   // Taken, as every agent takes a card, out of the waiting status too; an approved discovery stays in it while its cards are built.
@@ -217,6 +217,10 @@ async function specify(run: Run, key: string, project: Project, dryRun: boolean,
       run.event('artifact', `Spec review ${round}: ${review.verdict}`, review);
       findings = review.findings;
       passed = reviewPasses(review);
+      // Evidence the reviewer misses is not the lead's to fix: a person gives it, and nothing goes to the Developer yet.
+      if (review.verdict === 'blocked') {
+        return await ask(run, key, notReviewed(discovery ? 'discovery' : 'spec', review), dryRun, discovery, { title: 'The review needs evidence', text: 'The independent review could not conclude. **Give what it misses in one comment** and it will continue.' });
+      }
       if (passed || round === rounds) break;
       signals.push(`The spec review asked for changes (the documents were revised):\n${formatFindings(review.findings)}`);
       run.stage(`Revise ${round}`);
@@ -364,29 +368,14 @@ async function handOff(run: Run, key: string): Promise<void> {
   wake('developer');
 }
 
-// ponytail: an exact word, never a reading of free text; "approved, but…" asks for changes, and costs one more version.
-const APPROVAL = /^(approved?|aprovad[oa]|aprovo|aprobad[oa]|apruebo|lgtm)$/;
-
-/**
- * What people wrote on the card since its documents were posted for approval: "approved" when every comment is only an
- * approval word (case, punctuation and emoji aside), "changes" when any other comment asks for something, nothing when
- * nobody wrote. A change request is never dropped for a later approval. Exported for tests.
- */
-export function approvalOf(comments: jira.Comment[], since: string): 'approved' | 'changes' | undefined {
-  const texts = comments.filter((c) => Date.parse(c.created) > Date.parse(since)).map((c) => jira.adfToText(c.body).trim()).filter((t) => !t.startsWith(BOT_MARK));
-  if (!texts.length) return undefined;
-  // Punctuation, spaces and emoji around the word go; a digit stays, so "approved 2" is not an approval.
-  return texts.every((t) => APPROVAL.test(t.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))) ? 'approved' : 'changes';
-}
-
 /** Posts the questions on the card and ends the run waiting for an answer there. */
-async function ask(run: Run, key: string, questions: string, dryRun: boolean, discovery: boolean): Promise<RunEnd> {
+async function ask(run: Run, key: string, questions: string, dryRun: boolean, discovery: boolean, intro?: { title: string; text: string }): Promise<RunEnd> {
   run.event('artifact', 'Asked on the card', questions);
   if (dryRun) return { status: 'waiting', summary: questions, data: { waitingSince: new Date().toISOString(), discovery } };
   const { created } = await jira.comment(key, questions, {
     tone: 'warning',
-    title: 'Your answers are needed',
-    text: 'agentCowork needs your answers before writing the documents. **Reply in one comment** (for example "Q1 a, Q2 b") and it will continue.',
+    title: intro?.title ?? 'Your answers are needed',
+    text: intro?.text ?? 'agentCowork needs your answers before writing the documents. **Reply in one comment** (for example "Q1 a, Q2 b") and it will continue.',
   });
   await jira.moveCard(key, 'blocked');
   return { status: 'waiting', summary: questions, data: { waitingSince: created, discovery } };

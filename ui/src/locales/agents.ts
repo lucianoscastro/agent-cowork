@@ -71,6 +71,8 @@ const translations = {
     'Second reviewer': 'Segundo revisor',
     'No reviewer: plans and diffs go unreviewed; only the must-pass commands and the people on the PR check the work.':
       'Sem revisor: planos e diffs não são revisados; só os comandos obrigatórios e as pessoas no PR verificam o trabalho.',
+    'QA checks the diff beside the reviewers, on the same commits: each acceptance criterion and the test that proves it, and the end-to-end tests the change breaks or lacks. Its tables go in the pull request.':
+      'O QA confere o diff junto com os revisores, nos mesmos commits: cada critério de aceite e o teste que o prova, e os testes end-to-end que a mudança quebra ou que faltam. As tabelas dele vão no pull request.',
     'Loop limits': 'Limites dos ciclos',
     'Plan review rounds': 'Rodadas de revisão do plano',
     'Fix attempts after a red verify': 'Tentativas de correção após verificação vermelha',
@@ -237,6 +239,8 @@ const translations = {
     'Second reviewer': 'Segundo revisor',
     'No reviewer: plans and diffs go unreviewed; only the must-pass commands and the people on the PR check the work.':
       'Sin revisor: los planes y diffs no se revisan; solo los comandos obligatorios y las personas en el PR verifican el trabajo.',
+    'QA checks the diff beside the reviewers, on the same commits: each acceptance criterion and the test that proves it, and the end-to-end tests the change breaks or lacks. Its tables go in the pull request.':
+      'QA revisa el diff junto con los revisores, en los mismos commits: cada criterio de aceptación y la prueba que lo demuestra, y las pruebas end-to-end que el cambio rompe o que faltan. Sus tablas van en el pull request.',
     'Loop limits': 'Límites de los ciclos',
     'Plan review rounds': 'Rondas de revisión del plan',
     'Fix attempts after a red verify': 'Intentos de corrección tras una verificación en rojo',

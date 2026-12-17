@@ -92,7 +92,7 @@ This format is the contract between the pipeline and the legal agents: a new are
 | 4 | Adversary | Adversary | The attack the other side (for tax: the tax authority) would make |
 | 3b | **Stop** | Lawyer | Approves, edits or rejects the thesis, seeing the attack |
 | 5 | Drafting | Lead | The opinion or pleading |
-| 6 | Review | Reviewer + platform checks | Findings; at most 2 fix cycles |
+| 6 | Review | Reviewer + platform checks | Findings, and what the reviewer could not check (a fact without its document, a date it cannot confirm), which goes to the checklist; at most 2 fix cycles |
 | 7 | Delivery | Lead | The document, plus the list of what the lawyer checks personally |
 
 - **Roles are separate calls with their own context.** The adversary and the reviewer receive the thesis or the draft, never the lead's reasoning, so they do not agree by contagion. The adversary should run on a different provider than the lead.

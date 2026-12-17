@@ -29,7 +29,7 @@ function boardAgent(agent: 'developer' | 'pm') {
   if (agent === 'pm' && pm.label.toLowerCase() === ready) return { reason: "The trigger label is the Developer's label" };
   if (agent === 'pm' && pm.discoveryLabel.toLowerCase() === ready) return { reason: "The discovery label is the Developer's label" };
   const cfg = agent === 'pm' ? pm : dev;
-  const roles = [['lead', cfg.lead], ['reviewer', cfg.reviewer], ['second reviewer', cfg.secondReviewer]] as const;
+  const roles = [['lead', cfg.lead], ['reviewer', cfg.reviewer], ['second reviewer', cfg.secondReviewer], ...(agent === 'pm' ? [] : [['QA', dev.qa] as const])] as const;
   for (const [role, choice] of roles.filter(([, c]) => !('enabled' in c) || c.enabled)) {
     const p = routeStatus(choice.provider);
     if (!p.ready) return { reason: `${role}: ${p.reason}`, paused: p.paused };
@@ -82,8 +82,10 @@ const manifests: AgentManifest[] = [
       if (!run.title) return;
       const items = new Items('developer', run.dryRun);
       // A PR follow-up's card stays "watching": its next poll attends the PR again on its own.
-      if (items.get(run.item)?.status === 'watching') return;
-      items.wait(run.item, { project: run.title, reason: 'interrupted by a restart', waitingSince: new Date().toISOString(), resume: true });
+      const prior = items.get(run.item);
+      if (prior?.status === 'watching') return;
+      // A critical plan a person approved stays approved: the build resumes without asking again.
+      items.wait(run.item, { project: run.title, reason: 'interrupted by a restart', waitingSince: new Date().toISOString(), resume: true, planApproval: prior?.data.planApproval });
     },
     jira: () => {
       const d = read('agents.developer');

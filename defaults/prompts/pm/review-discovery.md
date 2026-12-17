@@ -43,6 +43,6 @@ Review the discovery of card {{key}} ("{{summary}}") in `{{folder}}/`, before th
 
 You are done when you return:
 
-- `verdict`: "approve" when nothing blocking or major is left, otherwise "changes".
-- `summary`: one or two sentences.
+- `verdict`: "approve" when nothing blocking or major is left; "blocked" when evidence you need is missing (a repository or a document that is not in the checkouts), with one blocker finding per missing item, its body starting with "Missing:"; otherwise "changes".
+- `summary`: one or two sentences: what you examined, and the limits that remain.
 - `findings`: each with `severity`, `where` (file and section) and `body` (what is wrong, and what to write instead). Severities: "blocker" (people would approve what they cannot see, or what the code cannot support), "major" (a screen, prototype, risk or proposed card is missing or wrong), "minor" (wording or clarity).

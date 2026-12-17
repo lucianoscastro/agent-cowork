@@ -200,6 +200,7 @@ export type Sections = {
     browserCheck: boolean;
     reviewer: ModelChoice & { enabled: boolean };
     secondReviewer: ModelChoice & { enabled: boolean };
+    qa: ModelChoice & { enabled: boolean };
     limits: { planReview: number; verify: number; diffReview: number; runMinutes: number; taskMinutes: number; followUp: number };
     concurrency: number;
   };

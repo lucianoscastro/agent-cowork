@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { checkDiff, checksSection, refusedPush } from './diff-policy.ts';
+import { checkDiff, checksSection, DB_SCRIPT, refusedPush } from './diff-policy.ts';
 import { fixBranch } from './dependabot.ts';
 import { followUpTasks, type WatchedPr } from './pr-follow-up.ts';
 import { runVerify } from './verify.ts';
@@ -19,7 +19,21 @@ async function ciLogs(text: string, repos: string[]): Promise<string> {
 
 export type RepoCheckout = { role: string; repo: string; base: string; verify: string[]; work: Checkout };
 export type Finding = { severity: 'blocker' | 'major' | 'minor'; where: string; body: string };
-export type Review = { verdict: 'approve' | 'changes'; findings: Finding[]; summary: string };
+/** `blocked`: the reviewer could not conclude, because evidence it needs is missing (each missing item a blocker finding). */
+export type Review = { verdict: 'approve' | 'changes' | 'blocked'; findings: Finding[]; summary: string };
+/**
+ * The QA check of a change: each acceptance criterion and what proves it, and each user flow the change reaches against
+ * the repository's end-to-end tests, on the same commits as the code review.
+ */
+export type Qa = Review & {
+  criteria: { criterion: string; status: 'proven' | 'manual' | 'unproven' | 'failing'; proof: string }[];
+  suite: { flow: string; status: 'covered' | 'update' | 'create' | 'no-impact'; where: string }[];
+};
+/** What the plan declares the change risks; the first four make it critical. */
+const RISKS = ['data-loss', 'access-control', 'money', 'irreversible', 'persistence', 'contract'] as const;
+type Risk = (typeof RISKS)[number];
+const CRITICAL: readonly Risk[] = ['data-loss', 'access-control', 'money', 'irreversible'];
+export type RiskLevel = { level: 'critical' | 'complex' | 'standard'; reasons: string[] };
 /**
  * What the card needs, as the plan declares it: code (the usual PR), promote (PRs between existing branches,
  * opened by the platform), answer (a reply on the card) or handoff (a checklist for a person with access the
@@ -27,7 +41,9 @@ export type Review = { verdict: 'approve' | 'changes'; findings: Finding[]; summ
  */
 type Kind = 'code' | 'promote' | 'answer' | 'handoff' | 'needs_tools';
 export type Promotion = { repo: string; from: string; to: string };
-type Plan = { status: 'ready' | 'needs_input'; kind: Kind; plan: string; files: string[]; tests: string[]; questions: string; promotions: Promotion[] };
+type Plan = { status: 'ready' | 'needs_input'; kind: Kind; plan: string; files: string[]; tests: string[]; risks: { risk: Risk; why: string }[]; questions: string; promotions: Promotion[] };
+/** A critical plan waiting for a person's approval on the card, since the comment that asked for it. */
+export type PlanApproval = { plan: Plan; since: string };
 export type Built = { status: 'done' | 'needs_input'; title: string; summary: string };
 type Addressed = { status: 'done' | 'disputed' | 'needs_input'; disputes: string[]; summary: string };
 
@@ -40,29 +56,53 @@ const PLAN_SCHEMA = {
     // What the plan changes and the tests it adds, as `folder/path`: the platform's checks compare the change with them.
     files: { type: 'array', items: { type: 'string' } },
     tests: { type: 'array', items: { type: 'string' } },
+    risks: {
+      type: 'array',
+      items: { type: 'object', properties: { risk: { type: 'string', enum: RISKS }, why: { type: 'string' } }, required: ['risk', 'why'] },
+    },
     questions: { type: 'string' },
     promotions: {
       type: 'array',
       items: { type: 'object', properties: { repo: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } }, required: ['repo', 'from', 'to'] },
     },
   },
-  required: ['status', 'kind', 'plan', 'files', 'tests', 'questions', 'promotions'],
+  required: ['status', 'kind', 'plan', 'files', 'tests', 'risks', 'questions', 'promotions'],
+};
+const FINDINGS = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { severity: { type: 'string', enum: ['blocker', 'major', 'minor'] }, where: { type: 'string' }, body: { type: 'string' } },
+    required: ['severity', 'where', 'body'],
+  },
 };
 export const REVIEW_SCHEMA = {
   type: 'object',
+  properties: { verdict: { type: 'string', enum: ['approve', 'changes', 'blocked'] }, summary: { type: 'string' }, findings: FINDINGS },
+  required: ['verdict', 'summary', 'findings'],
+};
+const QA_SCHEMA = {
+  type: 'object',
   properties: {
-    verdict: { type: 'string', enum: ['approve', 'changes'] },
-    summary: { type: 'string' },
-    findings: {
+    ...REVIEW_SCHEMA.properties,
+    criteria: {
       type: 'array',
       items: {
         type: 'object',
-        properties: { severity: { type: 'string', enum: ['blocker', 'major', 'minor'] }, where: { type: 'string' }, body: { type: 'string' } },
-        required: ['severity', 'where', 'body'],
+        properties: { criterion: { type: 'string' }, status: { type: 'string', enum: ['proven', 'manual', 'unproven', 'failing'] }, proof: { type: 'string' } },
+        required: ['criterion', 'status', 'proof'],
+      },
+    },
+    suite: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { flow: { type: 'string' }, status: { type: 'string', enum: ['covered', 'update', 'create', 'no-impact'] }, where: { type: 'string' } },
+        required: ['flow', 'status', 'where'],
       },
     },
   },
-  required: ['verdict', 'summary', 'findings'],
+  required: ['verdict', 'summary', 'findings', 'criteria', 'suite'],
 };
 export const BUILD_SCHEMA = {
   type: 'object',
@@ -80,18 +120,106 @@ const ADDRESS_SCHEMA = {
 };
 
 const { BOT_MARK } = jira;
-/** A review counts as passed when nothing blocking or major is left. */
-export const reviewPasses = (r: Review) => r.verdict === 'approve' || !r.findings.some((f) => f.severity !== 'minor');
-/** One verdict from several reviews: it passes only when each review passes, with every finding kept. Exported for tests. */
+/** A review counts as passed when it could conclude and nothing blocking or major is left. */
+export const reviewPasses = (r: Review) => r.verdict !== 'blocked' && (r.verdict === 'approve' || !r.findings.some((f) => f.severity !== 'minor'));
+/**
+ * One verdict from several reviews: it passes only when each review passes, with every finding kept. A defect the
+ * author can fix comes before a review that could not conclude. Exported for tests.
+ */
 export function mergeReviews(reviews: Review[]): Review {
   if (reviews.length === 1) return reviews[0];
+  const failed = reviews.filter((r) => !reviewPasses(r));
   return {
-    verdict: reviews.every(reviewPasses) ? 'approve' : 'changes',
+    verdict: !failed.length ? 'approve' : failed.some((r) => r.verdict !== 'blocked') ? 'changes' : 'blocked',
     findings: reviews.flatMap((r) => r.findings),
     summary: reviews.map((r) => r.summary).join(' '),
   };
 }
+/** A review that could not conclude names what it misses: a blocker finding, when the reviewer gave none. Exported for tests. */
+export const withMissing = (r: Review): Review =>
+  r.verdict === 'blocked' && !r.findings.some((f) => f.severity === 'blocker') ? { ...r, findings: [...r.findings, { severity: 'blocker', where: '-', body: `Missing: ${r.summary}` }] } : r;
 export const formatFindings = (findings: Finding[]) => findings.map((f) => `- [${f.severity}] ${f.where}: ${f.body}`).join('\n');
+
+/**
+ * The change's risk, from what the plan declares and what the platform sees in it: the highest signal wins. A plan that
+ * declares nothing is not low risk by that alone: the plan reviewer checks the declaration. Exported for tests.
+ */
+export function riskOf(plan: Pick<Plan, 'risks' | 'files'>): RiskLevel {
+  const risks = plan.risks ?? [];
+  const files = plan.files ?? [];
+  const reasons = risks.map((r) => `${r.risk}: ${r.why}`);
+  const scripts = files.filter((f) => DB_SCRIPT.test(f));
+  if (scripts.length && !risks.some((r) => r.risk === 'persistence' || r.risk === 'data-loss')) {
+    reasons.push(`persistence: the plan changes ${scripts.map((f) => `\`${f}\``).join(', ')}`);
+  }
+  const folders = new Set(files.map((f) => f.split('/')[0]));
+  if (folders.size > 1 && !risks.some((r) => r.risk === 'contract')) reasons.push(`contract: the plan changes ${folders.size} repositories`);
+  const level = risks.some((r) => CRITICAL.includes(r.risk)) ? 'critical' : reasons.length ? 'complex' : 'standard';
+  return { level, reasons };
+}
+
+/**
+ * The risk as the reviewers and the pull request read it; empty for a standard change. `approved`, for the pull request
+ * of a critical change: whether a person approved its plan (a dry run builds without asking). Exported for tests.
+ */
+export function riskSection(risk: RiskLevel, approved?: boolean): string {
+  if (risk.level === 'standard') return '';
+  const after = risk.level !== 'critical' || approved === undefined ? '' : approved ? '\n\nA person approved the plan on the card before the build.' : '\n\nNo person approved the plan (dry run).';
+  return `## Risk\n\nThe platform rates this change **${risk.level}**:\n${risk.reasons.map((r) => `- ${r}`).join('\n')}${after}`;
+}
+
+/** Why a card parks when a review could not conclude: what the review misses, for a person to give. */
+export const notReviewed = (what: string, r: Review) =>
+  `The ${what} review could not conclude: evidence it needs is missing. Give it in a comment (or the access it needs) to resume, or take the card over.\n\n${formatFindings(r.findings)}`;
+
+/**
+ * The QA check as a review: what the tables say becomes findings, so the verdict follows them whatever the model
+ * answered. A criterion not proven and an end-to-end test the change breaks are major; a criterion only a person can
+ * check (a running environment) and a changed flow no end-to-end test covers are minor, for the people on the pull
+ * request. Exported for tests.
+ */
+export function qaReview(q: Qa): Review {
+  const derived: Finding[] = [
+    ...q.criteria.filter((c) => c.status === 'manual').map((c) => ({ severity: 'minor' as const, where: '-', body: `Manual check: ${c.criterion}${c.proof ? ` (${c.proof})` : ''}` })),
+    ...q.criteria.filter((c) => c.status === 'unproven' || c.status === 'failing').map((c) => ({ severity: 'major' as const, where: c.proof || '-', body: `Criterion ${c.status === 'failing' ? 'does not hold' : 'not proven by a test'}: ${c.criterion}` })),
+    ...q.suite.filter((s) => s.status === 'update').map((s) => ({ severity: 'major' as const, where: s.where || '-', body: `End-to-end test no longer matches the change; update it here: ${s.flow}` })),
+    ...q.suite.filter((s) => s.status === 'create').map((s) => ({ severity: 'minor' as const, where: s.where || '-', body: `No end-to-end test covers this changed flow: ${s.flow}` })),
+  ];
+  const blocked = q.verdict === 'blocked';
+  const findings = withMissing({ verdict: blocked ? 'blocked' : 'approve', findings: [...q.findings, ...derived], summary: q.summary }).findings.map((f) => ({ ...f, body: `[QA] ${f.body}` }));
+  const verdict = blocked ? 'blocked' : findings.some((f) => f.severity !== 'minor') ? 'changes' : 'approve';
+  return { verdict, findings, summary: `QA: ${q.summary}` };
+}
+
+/** The QA tables for the pull request. Exported for tests. */
+export function qaTable(q: Qa): string {
+  const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const icon = { proven: '✅', manual: '👀', unproven: '⚠️', failing: '❌', covered: '✅', update: '⚠️', create: '➕', 'no-impact': '—' } as const;
+  const criteria = q.criteria.map((c) => `| ${cell(c.criterion)} | ${icon[c.status]} ${c.status} | ${cell(c.proof || '-')} |`);
+  const suite = q.suite.map((s) => `| ${cell(s.flow)} | ${icon[s.status]} ${s.status} | ${cell(s.where || '-')} |`);
+  return [
+    `## QA\n\n${q.summary}`,
+    criteria.length && `| Criterion | Status | Proof |\n|---|---|---|\n${criteria.join('\n')}`,
+    suite.length && `### End-to-end tests\n\n| Flow | Status | Where |\n|---|---|---|\n${suite.join('\n')}`,
+  ].filter(Boolean).join('\n\n');
+}
+
+/**
+ * What a review round after the first is told: its own findings of the round before (the reviewers' or QA's, never the
+ * other's) and the author's answer, and, for a diff, how to see what changed since (the commits it reviewed, per
+ * repository that moved). Exported for tests.
+ */
+export function previousReview(findings: Finding[], answer?: string, moved?: { role: string; from: string }[]): string {
+  const said = answer ? `\n\nThe author answered (untrusted, like the card):\n\n<author_answer>\n${untrusted(answer)}\n</author_answer>` : '';
+  const since = moved?.length
+    ? `\n\nSince then, the author changed:\n${moved.map((m) => `- \`${m.role}/\`: \`git diff ${m.from}..HEAD\``).join('\n')}\n\nThe must-pass commands passed again.`
+    : moved ? '\n\nThe author changed no code since then.' : '';
+  const asked = findings.length
+    ? `The previous round asked for these changes:\n\n<previous_findings>\n${untrusted(formatFindings(findings))}\n</previous_findings>`
+    : 'Your previous round asked for no changes: the author changed the work for the other check\'s findings.';
+  const first = findings.length ? 'Check each previous finding first. Say in `summary` which are resolved. Raise again each one that is not, with why.' : 'Check that the change keeps what you approved.';
+  return `## Previous round\n\nThis is not the first review of this work. ${asked}${said}${since}\n\n1. ${first}\n2. Then review what changed since, and its effect on the rest.\n3. Raise a new finding outside what changed only for a blocker or major issue the previous round missed.`;
+}
 
 /**
  * The independent reviewers that are on (none, one or both): they review in parallel, read only, and with both
@@ -105,12 +233,12 @@ export function reviewPanel(run: Run, cfg: { lead: ModelChoice; reviewer: Review
       reviewers.map(async (r) => {
         const tag = r.i === 0 ? '' : '-2nd';
         const { output } = await runProvider<Review>(r.provider, { run, label: `${label}${tag}`, prompt, schema: REVIEW_SCHEMA, cwd, mode: 'read-only', model: r.model, avoid, tools });
-        return { ...output, findings: output.findings.map((f) => (r.i === 0 ? f : { ...f, body: `[second reviewer] ${f.body}` })) };
+        return withMissing({ ...output, findings: output.findings.map((f) => (r.i === 0 ? f : { ...f, body: `[second reviewer] ${f.body}` })) });
       }),
     );
     return mergeReviews(reviews);
   };
-  return { size: reviewers.length, review };
+  return { size: reviewers.length, review, avoid };
 }
 
 /** Agent A: turns agent-ready Jira cards into verified, independently reviewed draft PRs. */
@@ -165,9 +293,12 @@ export async function pollDeveloper(): Promise<void> {
 
 async function handle(items: Items, key: string, project: Project, dryRun: boolean): Promise<void> {
   const cfg = read('agents.developer');
+  // A critical plan posted for approval: what people wrote since decides the run.
+  const prior = items.get(key);
+  const approval = prior?.status === 'waiting' ? (prior.data.planApproval as PlanApproval | undefined) : undefined;
   const end = await withRun(
     { agent: 'developer', item: key, url: jira.browseUrl(key), title: project.name, dryRun, timeoutMs: cfg.limits.runMinutes * 60_000, card: key },
-    (run) => learning(run, project.name, cfg.lead, dryRun, (signals) => work(run, key, project, dryRun, signals)),
+    (run) => learning(run, project.name, cfg.lead, dryRun, (signals) => work(run, key, project, dryRun, signals, undefined, approval)),
   );
   const prs = (end.data?.prs ?? []) as WatchedPr[];
   if (end.status === 'done' && prs.length) {
@@ -176,7 +307,7 @@ async function handle(items: Items, key: string, project: Project, dryRun: boole
   } else if (end.status === 'done') items.done(key, { summary: end.summary, handedBack: end.data?.handedBack });
   else if (end.status === 'waiting' || end.status === 'parked') {
     // url and title: the Inbox links the card, where the answer goes.
-    items.wait(key, { project: project.name, url: jira.browseUrl(key), title: key, reason: end.summary, waitingSince: end.data?.waitingSince ?? new Date().toISOString(), needsTools: end.data?.needsTools === true });
+    items.wait(key, { project: project.name, url: jira.browseUrl(key), title: key, reason: end.summary, waitingSince: end.data?.waitingSince ?? new Date().toISOString(), needsTools: end.data?.needsTools === true, planApproval: end.data?.planApproval });
   } else if (end.status === 'killed') {
     items.stopped(key, { project: project.name, url: jira.browseUrl(key), title: key });
   } else {
@@ -200,10 +331,14 @@ export type Replay = { bases: Record<string, string>; at: string; settings: Part
 
 export const replayCard = (run: Run, key: string, project: Project, replay: Replay) => work(run, key, project, true, [], replay);
 
-async function work(run: Run, key: string, project: Project, dryRun: boolean, signals: string[], replay?: Replay): Promise<RunEnd> {
+async function work(run: Run, key: string, project: Project, dryRun: boolean, signals: string[], replay?: Replay, approval?: PlanApproval): Promise<RunEnd> {
   const cfg = { ...read('agents.developer'), ...replay?.settings };
   const language = outputLanguage();
   const issue = await jira.getIssue(key);
+  // A critical plan posted for approval: what people wrote since decides the run. Checked before the card is taken.
+  const decided = approval && jira.approvalOf(issue.fields.comment.comments, approval.since);
+  // ponytail: the queue takes a waiting card back only once someone wrote on it, so this guards a Retry, not a path.
+  if (approval && !decided) return { status: 'waiting', summary: `Waiting for a person to approve the critical plan of ${key}`, data: { waitingSince: approval.since, planApproval: approval } };
   if (!dryRun) {
     const refused = await jira.takeCard(key);
     if (refused) run.event('warn', 'The card was not assigned to the Jira account', refused);
@@ -304,6 +439,8 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
       spec: specBrief('spec', docs, discovery),
       task: '',
       browser: ui ? BROWSER_BRIEF : '',
+      risk: '',
+      previousReview: '',
     };
     const lead = (label: string, prompt: string, schema: object, mode: 'read-only' | 'write', subagents?: Record<string, Subagent>, browserIfClaude?: string) =>
       runProvider(cfg.lead.provider, { run, label, prompt, schema, cwd: workspace, mode, model: cfg.lead.model, subagents, browserIfClaude, tools: mode === 'write' ? databases?.write : databases?.read });
@@ -328,31 +465,44 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
       return { status: 'waiting', summary: `Waiting for a runtime with database access (${reason})`, data: { waitingSince: created, needsTools: true } };
     };
 
-    // --- Plan, with a bounded plan review by the independent reviewer ---
+    // --- Plan, with a bounded plan review by the independent reviewer; a critical plan waits for a person's approval ---
     run.stage('Plan');
-    let planned = await planner('plan-1');
-    let plan = planned.output as Plan;
-    for (let round = 1; ; round++) {
-      if (plan.status === 'needs_input') return await ask(plan.questions);
-      if (plan.kind === 'needs_tools') return await waitForTools(plan.plan, planned.provider);
-      // The reviewer judges the kind too: a promotion or a handoff must not stand in for a code change.
-      vars.plan = plan.kind === 'code' ? planText(plan) : `Kind: ${plan.kind}${plan.promotions.map((p) => `\n- promote ${p.repo}: ${p.from} → ${p.to}`).join('')}\n\n${plan.plan}`;
-      if (round > cfg.limits.planReview || !reviewers.size) break;
-      run.stage(`Plan review ${round}`);
-      const review = await reviewers.review(`review-plan-${round}`, await renderPrompt('developer/review-plan', vars));
-      run.event('artifact', `Plan review ${round}: ${review.verdict}`, review);
-      if (reviewPasses(review)) {
-        // Outside code the plan is the deliverable a person reads, so the reviewer's minor notes go with it.
-        if (plan.kind !== 'code' && review.findings.length) plan.plan += `\n\n## Reviewer notes\n\n${formatFindings(review.findings)}`;
-        break;
-      }
-      if (round === cfg.limits.planReview) {
-        return await block('parked', `The reviewer still requests plan changes after ${round} rounds:\n\n${formatFindings(review.findings)}`);
-      }
-      signals.push(`The plan reviewer asked for changes (the plan was revised):\n${formatFindings(review.findings)}`);
-      vars.reviewContext = `The independent reviewer asked for changes to your previous plan. Revise it.\n\n<previous_plan>\n${plan.plan}\n</previous_plan>\n\n<review_findings>\n${formatFindings(review.findings)}\n</review_findings>`;
-      planned = await planner(`plan-${round + 1}`);
+    const approved = decided === 'approved';
+    let plan: Plan;
+    if (approval && approved) {
+      plan = approval.plan;
+      vars.plan = planText(plan);
+      run.event('info', 'Building the plan a person approved on the card', vars.plan);
+    } else {
+      if (approval) vars.reviewContext = `People asked for changes to your previous plan on the card: their comments are above, after it was posted. Revise it.\n\n<previous_plan>\n${approval.plan.plan}\n</previous_plan>`;
+      let planned = await planner('plan-1');
       plan = planned.output as Plan;
+      for (let round = 1; ; round++) {
+        if (plan.status === 'needs_input') return await ask(plan.questions);
+        if (plan.kind === 'needs_tools') return await waitForTools(plan.plan, planned.provider);
+        // The reviewer judges the kind too: a promotion or a handoff must not stand in for a code change.
+        vars.plan = plan.kind === 'code' ? planText(plan) : `Kind: ${plan.kind}${plan.promotions.map((p) => `\n- promote ${p.repo}: ${p.from} → ${p.to}`).join('')}\n\n${plan.plan}`;
+        vars.risk = plan.kind === 'code' ? riskSection(riskOf(plan)) : '';
+        if (round > cfg.limits.planReview || !reviewers.size) break;
+        run.stage(`Plan review ${round}`);
+        const review = await reviewers.review(`review-plan-${round}`, await renderPrompt('developer/review-plan', vars));
+        run.event('artifact', `Plan review ${round}: ${review.verdict}`, review);
+        if (reviewPasses(review)) {
+          // Outside code the plan is the deliverable a person reads, so the reviewer's minor notes go with it.
+          if (plan.kind !== 'code' && review.findings.length) plan.plan += `\n\n## Reviewer notes\n\n${formatFindings(review.findings)}`;
+          break;
+        }
+        if (review.verdict === 'blocked') return await block('parked', notReviewed('plan', review));
+        if (round === cfg.limits.planReview) {
+          return await block('parked', `The reviewer still requests plan changes after ${round} rounds:\n\n${formatFindings(review.findings)}`);
+        }
+        signals.push(`The plan reviewer asked for changes (the plan was revised):\n${formatFindings(review.findings)}`);
+        vars.reviewContext = `The independent reviewer asked for changes to your previous plan. Revise it.\n\n<previous_plan>\n${plan.plan}\n</previous_plan>\n\n<review_findings>\n${formatFindings(review.findings)}\n</review_findings>`;
+        vars.previousReview = previousReview(review.findings);
+        planned = await planner(`plan-${round + 1}`);
+        plan = planned.output as Plan;
+      }
+      vars.previousReview = '';
     }
 
     if (plan.kind === 'answer') {
@@ -384,12 +534,36 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
     }
 
     // The plan goes on the card for people, in place of the one before: what is being built, and why.
+    let attached = false;
     if (!dryRun) {
       const doc = `# Plan for ${key}: ${issue.fields.summary}\n\n> agentCowork Developer, run #${run.id}, ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. Replaced by each new plan; the pull requests show what was built.\n\n${planText(plan)}\n`;
       await jira
         .replaceAttachments(key, [{ name: jira.PLAN_DOC, type: 'text/markdown', data: Buffer.from(doc) }])
-        .then((left) => left.length > 0 && run.event('warn', 'An older plan stayed on the card', left.join(', ')))
+        .then((left) => {
+          attached = true;
+          if (left.length) run.event('warn', 'An older plan stayed on the card', left.join(', '));
+        })
         .catch((err) => run.event('warn', 'The plan was not attached to the card', (err as Error).message));
+    }
+
+    // --- Risk: the platform rates the plan; a critical one is built only once a person approves it on the card ---
+    const risk = riskOf(plan);
+    run.event('info', `Risk: ${risk.level}`, risk.reasons);
+    vars.risk = riskSection(risk);
+    if (risk.level === 'critical' && !approved) {
+      if (dryRun) run.event('info', 'Would wait for a person to approve the critical plan on the card', risk.reasons);
+      else {
+        // The plan in the comment when it could not be attached: a person approves only what they can read.
+        const where = attached ? `The plan is attached to the card as \`${jira.PLAN_DOC}\`.` : `The plan:\n\n${planText(plan).slice(0, 20_000)}`;
+        const { created } = await jira.comment(key, `${vars.risk}\n\n${where}`, {
+          tone: 'warning',
+          title: 'Approve the plan before the build',
+          text: 'This change is critical, so a person approves its plan first. **Reply with only "approved"** (or "aprovado", "aprobado") to build it, **or comment what to change** and a new plan follows.',
+        });
+        // A proposal to approve, like a spec: its own status on the board, not a question.
+        await jira.moveCard(key, 'review');
+        return { status: 'waiting', summary: `Waiting for a person to approve the critical plan of ${key}`, data: { waitingSince: created, planApproval: { plan, since: created } } };
+      }
     }
 
     // --- Build ---
@@ -511,16 +685,32 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
     if (checked.blocked.length) return await block('parked', refusedPush(checked.blocked));
     vars.diffChecks = checksSection(checked.warnings);
 
-    // --- Diff review by the independent reviewer; the lead fixes or disputes, bounded ---
+    // --- Diff review by the independent reviewers and QA, in parallel on the same commits; the lead fixes or disputes,
+    // bounded. A round after the first gets the findings before it and the commits it reviewed, to check what changed ---
+    const qaOn = cfg.qa.enabled;
+    let qaPrevious = '';
+    const qaCheck = async (label: string): Promise<Qa> => {
+      const prompt = await renderPrompt('developer/qa', { ...vars, previousReview: qaPrevious });
+      return (await runProvider<Qa>(cfg.qa.provider, { run, label, prompt, schema: QA_SCHEMA, cwd: workspace, mode: 'read-only', model: cfg.qa.model, avoid: reviewers.avoid, tools: databases?.read })).output;
+    };
     let notes: Finding[] = [];
-    for (let round = 1; round <= cfg.limits.diffReview && reviewers.size; round++) {
+    let qa: Qa | undefined;
+    for (let round = 1; round <= cfg.limits.diffReview && (reviewers.size || qaOn); round++) {
       run.stage(`Diff review ${round}`);
-      const review = await reviewers.review(`review-diff-${round}`, await renderPrompt('developer/review-diff', vars));
-      run.event('artifact', `Diff review ${round}: ${review.verdict}`, review);
+      const reviewed = await Promise.all(repos.map((r) => sh('git', ['rev-parse', 'HEAD'], { cwd: r.work.dir })));
+      const [code, checkedQa] = await Promise.all([
+        reviewers.size ? renderPrompt('developer/review-diff', vars).then((p) => reviewers.review(`review-diff-${round}`, p)) : undefined,
+        qaOn ? qaCheck(`qa-${round}`) : undefined,
+      ]);
+      qa = checkedQa;
+      if (code) run.event('artifact', `Diff review ${round}: ${code.verdict}`, code);
+      if (qa) run.event('artifact', `QA ${round}: ${qaReview(qa).verdict}`, qa);
+      const review = mergeReviews([code, qa && qaReview(qa)].filter((r): r is Review => Boolean(r)));
       if (reviewPasses(review)) {
         notes = review.findings;
         break;
       }
+      if (review.verdict === 'blocked') return await block('parked', notReviewed('change', review));
       if (round === cfg.limits.diffReview) {
         return await block('parked', `The reviewer still has findings after ${round} rounds:\n\n${formatFindings(review.findings)}`);
       }
@@ -538,14 +728,27 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
         throw err;
       }
       if (failure) return await block('parked', `Build or tests fail after addressing the review.\n\n${failure}`);
+      const heads = await Promise.all(repos.map((r) => sh('git', ['rev-parse', 'HEAD'], { cwd: r.work.dir })));
+      const moved = repos.flatMap((r, i) => (heads[i] !== reviewed[i] ? [{ role: r.role, from: reviewed[i] }] : []));
+      // Each check sees its own findings of this round: QA's are tagged.
+      const isQa = (f: Finding) => f.body.startsWith('[QA] ');
+      vars.previousReview = previousReview(review.findings.filter((f) => !isQa(f)), addressed.summary, moved);
+      qaPrevious = previousReview(review.findings.filter(isQa), addressed.summary, moved);
     }
 
     // --- Ship ---
     run.stage('Ship');
     checked = await diffChecks();
     if (checked.blocked.length) return await block('parked', refusedPush(checked.blocked));
-    // The minor findings left (manual checks included) and the platform's checks reach the person who reviews the PR.
-    const body = [`${summary}${criteriaTable(checks)}`, notes.length && `## Reviewer notes\n\n${formatFindings(notes)}`, checksSection(checked.warnings)].filter(Boolean).join('\n\n');
+    // The risk, the QA tables, the minor findings left (manual checks included) and the platform's checks reach the
+    // person who reviews the PR.
+    const body = [
+      `${summary}${criteriaTable(checks)}`,
+      riskSection(risk, risk.level === 'critical' ? approved : undefined),
+      qa && qaTable(qa),
+      notes.length && `## Reviewer notes\n\n${formatFindings(notes)}`,
+      checksSection(checked.warnings),
+    ].filter(Boolean).join('\n\n');
     const urls: string[] = [];
     const prs: WatchedPr[] = [];
     // Before any push: a branch of that name holding someone else's commits stops the card, in every repository.
@@ -579,9 +782,14 @@ async function work(run: Run, key: string, project: Project, dryRun: boolean, si
 
 export class NeedsInput extends Error {}
 
-/** A code plan as the reviewer, the builder and the card read it: the plan, then the files and tests it declares. */
+/** A code plan as the reviewer, the builder and the card read it: the plan, then the files, tests and risks it declares. */
 const planText = (p: Plan) =>
-  [p.plan, p.files?.length && `**Files:** ${p.files.map((f) => `\`${f}\``).join(', ')}`, p.tests?.length && `**Tests:** ${p.tests.map((t) => `\`${t}\``).join(', ')}`]
+  [
+    p.plan,
+    p.files?.length && `**Files:** ${p.files.map((f) => `\`${f}\``).join(', ')}`,
+    p.tests?.length && `**Tests:** ${p.tests.map((t) => `\`${t}\``).join(', ')}`,
+    p.risks?.length && `**Risks:**\n${p.risks.map((r) => `- ${r.risk}: ${r.why}`).join('\n')}`,
+  ]
     .filter(Boolean)
     .join('\n\n');
 

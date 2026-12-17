@@ -8,13 +8,13 @@ Address the independent reviewer's findings on your change for card {{key}} ("{{
 
 {{repos}}
 
-- The reviewer's findings:
+- The reviewer's findings. A finding that starts with `[QA]` comes from the QA check: a criterion without a test that proves it, or an end-to-end test your change breaks (update it in this change).
 
 <findings>
 {{findings}}
 </findings>
 
-- After you finish, the platform runs every "must pass" command again. Then the reviewer looks at the new diff.
+- After you finish, the platform runs every "must pass" command again. Then the reviewer and QA look at what changed, and check each finding. In `summary`, say for each finding what you did.
 - A disputed finding stops the run and goes to a person, with both positions. Dispute a finding only when you are sure it is wrong.
 
 {{spec}}

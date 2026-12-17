@@ -41,6 +41,21 @@ export function hasAnswer(comments: Comment[], since: string): boolean {
   );
 }
 
+// ponytail: an exact word, never a reading of free text; "approved, but…" asks for changes, and costs one more version.
+const APPROVAL = /^(approved?|aprovad[oa]|aprovo|aprobad[oa]|apruebo|lgtm)$/;
+
+/**
+ * What people wrote on the card since something was posted for their approval (a spec, a discovery, a critical plan):
+ * "approved" when every comment is only an approval word (case, punctuation and emoji aside), "changes" when any other
+ * comment asks for something, nothing when nobody wrote. A change request is never dropped for a later approval.
+ */
+export function approvalOf(comments: Comment[], since: string): 'approved' | 'changes' | undefined {
+  const texts = comments.filter((c) => Date.parse(c.created) > Date.parse(since)).map((c) => adfToText(c.body).trim()).filter((t) => !t.startsWith(BOT_MARK));
+  if (!texts.length) return undefined;
+  // Punctuation, spaces and emoji around the word go; a digit stays, so "approved 2" is not an approval.
+  return texts.every((t) => APPROVAL.test(t.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))) ? 'approved' : 'changes';
+}
+
 export function formatComments(comments: Comment[]): string {
   const lines = comments.map((c) => `${c.author?.displayName ?? 'unknown'} (${c.created}):\n${adfToText(c.body).trim()}`);
   return lines.join('\n\n') || '(no comments)';

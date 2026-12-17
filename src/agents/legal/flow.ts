@@ -29,6 +29,8 @@ const MD_SCHEMA = {
 };
 type Review = {
   findings: { severity: 'blocking' | 'minor'; text: string }[];
+  // What the reviewer could not check, and why: absent in reviews saved before it.
+  unchecked?: string[];
   summary: string;
 };
 const REVIEW_SCHEMA = {
@@ -47,9 +49,10 @@ const REVIEW_SCHEMA = {
         required: ['severity', 'text'],
       },
     },
+    unchecked: { type: 'array', items: { type: 'string' } },
     summary: { type: 'string' },
   },
-  required: ['findings', 'summary'],
+  required: ['findings', 'unchecked', 'summary'],
 };
 
 /** The citations a check could not confirm (a norm outside the acervo is listed, not failed). */
@@ -290,6 +293,7 @@ export function deliveryChecklist(c: Case, acervo: Acervo, text: string, check: 
     'Apontamentos do revisor que ficaram',
     review.findings.map((f) => `${f.severity === 'blocking' ? '[bloqueante] ' : ''}${f.text}`),
   );
+  section('O que o revisor não conseguiu conferir', review.unchecked ?? []);
   section('Sempre', [
     'Confira cada dispositivo citado no link oficial (o acervo não substitui o DOU) e se houve alteração posterior à data do acervo.',
     'Confira os fatos, valores e datas com os documentos do cliente.',

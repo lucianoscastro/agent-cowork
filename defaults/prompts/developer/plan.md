@@ -81,5 +81,14 @@ You are done when you return:
 - `plan`: the plan in Markdown, in English for "code". For the other kinds, the text step 0 describes.
 - `files`: for "code", every file the change adds, changes or deletes, as `folder/path` from the current directory. Give a folder ending in `/` when the change adds several files there. Otherwise empty.
 - `tests`: for "code", the test files the change adds or updates, in the same form. Otherwise empty.
+- `risks`: for "code", each risk the change carries, with `risk` and `why` (one sentence). Otherwise empty.
+  - "data-loss": the change can delete, overwrite or corrupt data that exists.
+  - "access-control": it changes who can see or do what (authentication, permissions, tenants).
+  - "money": it changes payments, billing, prices or financial amounts.
+  - "irreversible": it has an effect a revert of the code does not undo (an email, a message or a call to an external system, a deletion there).
+  - "persistence": it changes a schema or stored data (a migration, a data script).
+  - "contract": it changes a contract other code depends on (an API, an event, a shared type, between repositories or services).
+
+  Declare each one that applies, also when you are not sure. The first four make the change critical: a person approves the plan before the build.
 - `promotions`: for "promote", the pull requests to open. Otherwise empty.
 - `questions`: for "needs_input", the numbered questions in {{language}}. Otherwise empty.

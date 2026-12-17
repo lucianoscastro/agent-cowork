@@ -20,6 +20,10 @@ Audit the change for card {{key}} ("{{summary}}") before it becomes a pull reque
 {{plan}}
 </plan>
 
+{{risk}}
+
+{{previousReview}}
+
 {{diffChecks}}
 
 {{spec}}
@@ -47,6 +51,8 @@ Audit the change for card {{key}} ("{{summary}}") before it becomes a pull reque
 
 - A weakness the repository's documents record as known debt is not new: name it as known. Raise it only when the change makes it worse.
 - Something looks wrong, but the code cannot confirm it: raise a finding written as a concrete question.
+- Evidence you need to judge the change is missing (a repository or a document that is not in the checkouts, a database you cannot reach): do not guess. Return "blocked", with one blocker finding per missing item, its body starting with "Missing:", and say how a person can give it.
+- A major finding needs a concrete effect: a criterion, a contract or a rule the change breaks. A preference is minor at most.
 - Leave out style nits a linter catches.
 - Some checks only a running environment can settle (real data, production or staging logs, timings, execution plans, external systems). The author cannot run them here: do not block on them. Raise each as a minor finding. Start its body with "Manual check:", and say what a person must verify before the merge. It goes in the pull request for the human reviewer.
 
@@ -59,8 +65,8 @@ Audit the change for card {{key}} ("{{summary}}") before it becomes a pull reque
 
 You are done when you return:
 
-- `verdict`: "approve" when there is no blocker or major finding; otherwise "changes".
+- `verdict`: "approve" when there is no blocker or major finding; "blocked" when missing evidence keeps you from a conclusion; otherwise "changes".
 - `findings`: each with `severity` ("blocker", "major" or "minor"), `where` (`repo-role/path:line`) and an actionable `body`.
-- `summary`: 1–3 sentences.
+- `summary`: 1–3 sentences: what you examined, and the risks and limits that remain, also when there is no finding.
 
 Write in English.

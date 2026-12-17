@@ -96,6 +96,8 @@ declare module '../../config.ts' {
       // Independent reviewers of the plan and the diff: none, one or both; with both, each must approve.
       reviewer: Reviewer;
       secondReviewer: Reviewer;
+      // The QA check of the diff, beside the reviewers: each acceptance criterion and its proof, and the end-to-end tests.
+      qa: Reviewer;
       // followUp: rounds on an open PR (red pipeline or new comments) without getting it green before a human is asked.
       // taskMinutes: added to runMinutes for each task of a spec built task by task.
       limits: { planReview: number; verify: number; diffReview: number; runMinutes: number; taskMinutes: number; followUp: number };
@@ -180,6 +182,7 @@ const DEFAULTS = {
     browserCheck: true,
     reviewer: { enabled: true, provider: 'codex', model: '' },
     secondReviewer: { enabled: false, provider: 'agy', model: '' },
+    qa: { enabled: true, provider: 'agy', model: '' },
     limits: { planReview: 2, verify: 3, diffReview: 3, runMinutes: 90, taskMinutes: 20, followUp: 3 },
     concurrency: 1,
   },
@@ -276,6 +279,7 @@ function validate(o: Record<string, unknown>, key: string): unknown {
         browserCheck: bool(o, 'browserCheck', key),
         reviewer: reviewer(o.reviewer, `${key}.reviewer`),
         secondReviewer: reviewer(o.secondReviewer, `${key}.secondReviewer`),
+        qa: reviewer(o.qa, `${key}.qa`),
         limits: {
           planReview: int(limits, 'planReview', `${key}.limits`, 0, 10),
           verify: int(limits, 'verify', `${key}.limits`, 1, 10),
@@ -321,6 +325,8 @@ section('developer', (saved, d) => ({
   limits: { ...d.limits, ...saved.limits },
   reviewer: { ...d.reviewer, ...saved.reviewer },
   secondReviewer: { ...d.secondReviewer, ...saved.secondReviewer },
+  // Saved before the QA check: it stays off until someone turns it on, so an upgrade does not add calls on its own.
+  qa: saved.qa ?? { ...d.qa, enabled: !Object.keys(saved).length },
 }));
 
 // The Documenter's folder is one of the docs folders every prompt lists from a checkout (brain.ts).
